@@ -44,7 +44,7 @@ Note: unlike the Cart object which persists, the inventory is reset to default v
 - ~~Product cards on the home page do not get disabled if product is out of stock.~~
 ------
 ## Todo
-- Store and display products from database
+-  Display products from database
 - signup and login system
-   order/cart/checkout system
+- order/cart/checkout system
   
