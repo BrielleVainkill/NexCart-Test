@@ -43,7 +43,8 @@ Note: unlike the Cart object which persists, the inventory is reset to default v
 - ~~Cannot use the "-" quantity button to deduct from the specified quantity in the cart if the current quantity exceeds inventory stock.~~
 - ~~Product cards on the home page do not get disabled if product is out of stock.~~
 ------
-## Todo(?)
-- Create an inventory page? 
-- Require logging in to add to cart/check out
-- Adapt the app to use a proper database eventually
+## Todo
+- Store and display products from database
+- signup and login system
+   order/cart/checkout system
+  
