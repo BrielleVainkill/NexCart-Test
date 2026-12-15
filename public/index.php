@@ -3,10 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nexcart - Sell & Buy Used Laptops in Kolkata | Instant Cash & Warranty</title>
+  <title>Nexcart - Sell & Buy Used Laptops in Cebu | Instant Cash & Warranty</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
+
 <body>
+
+
+  <!-- HEADER !-->
   <header class="site-header">
     <div class="header-inner">
       <a href="#/" class="logo" data-link>NEXCART</a>
@@ -17,6 +21,11 @@
         </button>
         <div class="search-dropdown" id="search-dropdown" hidden></div>
       </form>
+
+        <?php
+          
+        ?>
+        <!-- NAV !-->
       <nav class="main-nav">
         <a href="#/" data-link data-nav="home">Home</a>
         <a href="#/shop" data-link data-nav="shop">Shop</a>
@@ -30,6 +39,7 @@
 
   <main id="app"></main>
 
+  <!-- FOOTER !-->
   <footer class="site-footer">
     <div class="footer-grid">
       <div>
@@ -50,12 +60,12 @@
         <a href="#/cart" data-link>Cart</a>
       </div>
       <div>
-        <h4>Help & Support</h4>
+        <h4>Help & Support</h4> <!-- placeholder links -->
         <a href="#/shop" data-link>Warranty Policy</a>
         <a href="#/shop" data-link>Refund & Return Policy</a>
       </div>
     </div>
-    <p class="copyright">© 2026 Nexcart. Buy & sell refurbished laptops in Kolkata.</p>
+    <p class="copyright">© 2026 Nexcart. Buy & sell refurbished laptops in Cebu.</p>
   </footer>
 
   <script src="js/data.js"></script>

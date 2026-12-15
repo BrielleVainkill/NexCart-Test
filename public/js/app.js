@@ -1,6 +1,8 @@
 const CART_KEY = "nexcart_cart";
 const USER_KEY = "nexcart_user";
 const USERS_KEY = "nexcart_users";
+//inventory is stored in local storage for now
+const INVENTORY_KEY = "nexcart_inventory"
 
 const store = {
   getCart() {
@@ -22,11 +24,20 @@ const store = {
   },
   setUsers(users) {
     localStorage.setItem(USERS_KEY, JSON.stringify(users));
+  },
+  getInventory() {
+    try { return JSON.parse(localStorage.getItem(INVENTORY_KEY) || "[]"); } catch { return []; }
+  },
+  setInventory(products) {
+    localStorage.setItem(INVENTORY_KEY, JSON.stringify(products));
   }
-};
+}
+
+store.setUsers(nexcart_users) //sets premade user accounts listed in data.js
+store.setInventory(PRODUCTS) //sets nexcart inventory, defined in data.js in local storage
 
 function money(n) {
-  return "₹" + Number(n).toLocaleString("en-IN");
+  return "₱" + Number(n).toLocaleString("en-PH");
 }
 
 function toast(msg) {
@@ -43,8 +54,8 @@ function updateCartCount() {
 }
 
 function addToCart(id) {
-  const product = PRODUCTS.find((p) => p.id === id);
-  if (!product || !product.stock) {
+  const product = store.getInventory().find((p) => p.id === id);
+  if (!product || !product.qty) {
     toast("This item is currently out of stock");
     return;
   }
@@ -80,7 +91,7 @@ function productCard(p) {
         <div class="price">${money(p.price)}</div>
         <div class="actions">
           <a class="btn-ghost" href="#/product/${p.id}" data-link>View</a>
-          ${p.stock
+          ${p.qty
             ? `<button class="btn" data-add="${p.id}">Add to cart</button>`
             : `<button class="btn-ghost" disabled>Out of stock</button>`}
         </div>
@@ -96,25 +107,29 @@ function renderHome() {
       <div class="slide" id="hero-slide"></div>
       <div class="dots" id="hero-dots"></div>
     </section>
+
     <div class="wrap">
       <h2 class="section-title">Best Seller</h2>
-      <div class="grid">${PRODUCTS.slice(0, 4).map(productCard).join("")}</div>
+      <div class="grid">${store.getInventory().slice(0, 4).map(productCard).join("")}</div>
       <h2 class="section-title">Gaming Laptops</h2>
-      <div class="grid">${PRODUCTS.filter((p) => p.category === "Gaming Laptops").map(productCard).join("")}</div>
+      <div class="grid">${store.getInventory().filter((p) => p.category === "Gaming Laptops").map(productCard).join("")}</div>
       <div class="stats">
         <div><strong>50+</strong>Quality Checks</div>
         <div><strong>3 year+</strong>Full Warranty</div>
       </div>
+      
       <h2 class="section-title">The New Standard for Refurbished Tech</h2>
       <div class="quotes">
-        <div class="quote">“Sold my laptop easily. Pickup was smooth and payment was instant.”<br><br><b>Rahul Verma</b> · Kolkata</div>
-        <div class="quote">“Great staff and fast service. Amazing experience with Nexcart!”<br><br><b>Suman Roy</b> · Kolkata</div>
-        <div class="quote">“Got the best price for my old laptop. Pickup was on time.”<br><br><b>Amit Sharma</b> · Kolkata</div>
-        <div class="quote">“Very professional and smooth process. Highly recommended!”<br><br><b>Neha Gupta</b> · Kolkata</div>
+        <div class="quote">“Sold my laptop easily. Pickup was smooth and payment was instant.”<br><br><b>Rahul Verma</b> · Cebu</div>
+        <div class="quote">“Great staff and fast service. Amazing experience with Nexcart!”<br><br><b>Suman Roy</b> · Cebu</div>
+        <div class="quote">“Got the best price for my old laptop. Pickup was on time.”<br><br><b>Amit Sharma</b> · Cebu</div>
+        <div class="quote">“Very professional and smooth process. Highly recommended!”<br><br><b>Neha Gupta</b> · Cebu</div>
       </div>
+      
       <h2 class="section-title">Frequently Asked Questions</h2>
-      <div class="faq">${FAQS.map((f) => `<details><summary>${f.q}</summary><p>${f.a}</p></details>`).join("")}</div>
-    </div>
+      <div class="faq" id="faq-list">
+          Loading FAQs...
+      </div>
   `;
 }
 
@@ -123,7 +138,7 @@ function renderShop(params) {
   const category = params.get("category") || "All";
   const q = (params.get("q") || "").toLowerCase();
   const sort = params.get("sort") || "menu";
-  let items = PRODUCTS.filter((p) => {
+  let items = store.getInventory().filter((p) => { //originally PRODUCTS.filter, but changed for functionality demonstration purposes
     const catOk = category === "All" || p.category === category;
     const qOk = !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
     return catOk && qOk;
@@ -131,7 +146,7 @@ function renderShop(params) {
   if (sort === "price") items = [...items].sort((a, b) => a.price - b.price);
   if (sort === "price-desc") items = [...items].sort((a, b) => b.price - a.price);
   if (sort === "latest") items = [...items].reverse();
-  const cats = ["All", ...new Set(PRODUCTS.map((p) => p.category))];
+  const cats = ["All", ...new Set(store.getInventory().map((p) => p.category))];
   return `
     <div class="wrap">
       <h1>Shop</h1>
@@ -154,7 +169,7 @@ function renderShop(params) {
 
 function renderProduct(id) {
   setActiveNav("shop");
-  const p = PRODUCTS.find((x) => x.id === id);
+  const p = store.getInventory().find((x) => x.id === id);
   if (!p) return `<div class="wrap"><p class="empty">Product not found.</p></div>`;
   return `
     <div class="wrap sell-hero">
@@ -167,7 +182,7 @@ function renderProduct(id) {
         <p>${p.specs}</p>
         <p>Grade: ${p.grade} · Warranty: ${p.warranty}</p>
         <p class="price" style="font-size:28px">${money(p.price)}</p>
-        ${p.stock
+        ${p.qty
           ? `<button class="btn" data-add="${p.id}">Add to cart</button>`
           : `<button class="btn-ghost" disabled>Out of stock</button>`}
       </div>
@@ -181,7 +196,7 @@ function renderSell() {
     <div class="wrap">
       <section class="sell-hero">
         <div>
-          <h1>Sell Old Laptop in Kolkata</h1>
+          <h1>Sell Old Laptop in Cebu</h1>
           <p class="perk">⚡ Free Same-Day Pickup</p>
           <p class="perk">💰 Instant Cash Payment</p>
           <p class="perk">🔒 100% Secure Data Wipe</p>
@@ -222,17 +237,17 @@ function renderCart() {
   if (!cart.length) {
     return `<div class="wrap"><h1>Cart</h1><p class="empty">Your cart is empty. <a href="#/shop" data-link>Continue shopping</a></p></div>`;
   }
-  const rows = cart.map((item) => {
-    const p = PRODUCTS.find((x) => x.id === item.id);
+  const rows = cart.map((item) => { 
+    const p = store.getInventory().find((x) => x.id === item.id);
     return `
       <tr>
         <td>${p.name}</td>
         <td>${money(p.price)}</td>
         <td>
           <div class="qty">
-            <button data-qty="${p.id}" data-delta="-1">−</button>
+            <button data-qty="${p.id}" data-delta="-1" ${item.qty <= 1 ? "disabled" : ""}>−</button>
             <span>${item.qty}</span>
-            <button data-qty="${p.id}" data-delta="1">+</button>
+            <button data-qty="${p.id}" data-delta="1" ${!p || item.qty >= p.qty ? "disabled" : ""}>+</button>
           </div>
         </td>
         <td>${money(p.price * item.qty)}</td>
@@ -240,7 +255,7 @@ function renderCart() {
       </tr>`;
   }).join("");
   const total = cart.reduce((sum, item) => {
-    const p = PRODUCTS.find((x) => x.id === item.id);
+    const p = store.getInventory().find((x) => x.id === item.id);
     return sum + p.price * item.qty;
   }, 0);
   return `
@@ -258,21 +273,110 @@ function renderCart() {
   `;
 }
 
+async function loadFaqs() {
+    const faqContainer = document.getElementById("faq-list");
+
+    try {
+        const response = await fetch("./api/get_faqs.php");
+
+        if (!response.ok) {
+            throw new Error("Failed to retrieve FAQs.");
+        }
+
+        const result = await response.json();
+
+        if (!result.success) {
+            throw new Error(result.message);
+        }
+
+        faqContainer.innerHTML = result.faqs.map(f => `
+            <details>
+                <summary>${f.question}</summary>
+                <p>${f.answer}</p>
+            </details>
+        `).join("");
+
+    } catch (error) {
+        console.error(error);
+        faqContainer.textContent = "Unable to load FAQs.";
+    }
+}
+
+function renderInventory() {
+  /*
+  setActiveNav("inventory");
+  const user = store.getUser() //get user data
+  if (user && user.role == "admin") {
+
+    const rows = store.getInventory().map((item) => { //for every item in PRODUCTS
+      //const p = PRODUCTS.find((x) => x.id === item.id);
+      return `
+        <tr>
+          <td>${item.name}</td>
+          <td>${money(item.price)}</td>
+          <td>
+            <div class="qty">
+              <button data-qty="${item.id}" data-delta="-1">-</button>
+              <span>${item.qty}</span>
+              <button data-qty="${item.id}" data-delta="1">+</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join(""); //append as STRING
+
+    return `
+    <div class="wrap">
+      <h2 class="section-title" id="quote">Product Inventory</h2>
+      <table class="cart-table">
+        <thead> <tr> <th>Product</th> <th>Price</th> <th>Qty</th> </tr> </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    `;
+  }
+  else {
+    return `
+    <div class="wrap">
+      <h1> Access denied </h1>
+      <p> You must be an administrator to view this page. </p>
+    </div>
+    `;   
+  }
+ */
+}
+
 function renderAccount() {
   setActiveNav("account");
   const user = store.getUser();
   if (user) {
-    return `
-      <div class="wrap">
-        <div class="auth-card">
-          <h1>My account</h1>
-          <p>Signed in as <b>${user.name}</b></p>
-          <p>${user.email}</p>
-          <p>Orders: ${user.orders || 0}</p>
-          <button class="btn" id="logout">Log out</button>
+    if (user && user.role == "admin") {
+       return `
+        <div class="wrap">
+          <div class="auth-card">
+            <h1>My Admin Account</h1>
+            <p>Signed in as <b>${user.name}</b></p>
+            <p>${user.email}</p>
+            <button class="btn" id="logout">Log out</button>
+       
+          </div>
         </div>
-      </div>
-    `;
+      `;       
+    }
+    else if (user && user.role == "user") {
+       return `
+        <div class="wrap">
+          <div class="auth-card">
+            <h2>My User Account</h2>
+            <p>Signed in as <b>${user.name}</b></p>
+            <p>${user.email}</p>
+            <p>My orders: ${user.orders}</b></p>
+            <button class="btn" id="logout">Log out</button>
+          </div>
+        </div>
+      `;       
+    }    
+
   }
   return `
     <div class="wrap">
@@ -296,26 +400,59 @@ function renderAccount() {
   `;
 }
 
-function startHero() {
+async function startHero() {
   const slide = document.getElementById("hero-slide");
   const dots = document.getElementById("hero-dots");
-  if (!slide || !dots) return;
-  let i = 0;
-  const paint = () => {
-    const s = SLIDES[i];
-    slide.innerHTML = `<div><h2>${s.title}</h2><p>${s.text}</p><a class="cta" href="${s.href}" data-link>${s.cta}</a></div>`;
-    dots.innerHTML = SLIDES.map((_, idx) => `<button class="${idx === i ? "on" : ""}" data-slide="${idx}"></button>`).join("");
-  };
-  paint();
-  const timer = setInterval(() => { i = (i + 1) % SLIDES.length; paint(); }, 4500);
-  dots.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-slide]");
-    if (!btn) return;
-    i = Number(btn.dataset.slide);
-    paint();
-  });
-  return () => clearInterval(timer);
+
+  try {
+      const response = await fetch("./api/get_slides.php");
+      
+      if (!response.ok) {
+        throw new Error("Failed to retrieve slides.");
+      }
+
+      const result = await response.json();
+      
+      if (!result.success) {
+        throw new Error(result.message);
+      }
+      
+      const slides = result.slides;
+      if (!slide || slides.length === 0)
+      {
+        slide.textContent = "No slides available.";
+        return;
+      } 
+      
+      let i = 0;
+      //this nested function displays the current slide and updates the navigation dots, because apparently that's legal now
+      const updateSlide = () => {
+        const s = slides[i];
+        slide.innerHTML = `<div><h2>${s.title}</h2><p>${s.description}</p><a class="cta" href="${s.href}" data-link>${s.call_to_action}</a></div>`;
+        dots.innerHTML = slides.map((_, idx) => `<button class="${idx === i ? "on" : ""}" data-slide="${idx}"></button>`).join("");
+      };
+
+      updateSlide();
+      
+      const timer = setInterval(() => {
+        i = (i+1) % slides.length;
+        updateSlide();
+        }, 4500);
+      
+      //event listener for dot buttons
+      dots.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-slide]");
+        if (!btn) return;
+        i = Number(btn.dataset.slide);
+        updateSlide();
+      });
+      return () => clearInterval(timer);
+  } catch (error) {
+    console.error(error);
+    slide.textContent = "Unable to load slides."
+  }
 }
+
 
 function route() {
   const { path, params } = parseHash();
@@ -325,45 +462,129 @@ function route() {
   else if (path === "/sell") app.innerHTML = renderSell();
   else if (path === "/cart") app.innerHTML = renderCart();
   else if (path === "/account") app.innerHTML = renderAccount();
+  else if (path === "/inventory") {
+    const user = store.getUser();
+    if (user && user.role === "admin") {
+      app.innerHTML = renderInventory();
+    }
+    else {
+      app.innerHTML = `
+      <div class="wrap">
+        <h1> Access denied </h1>
+        <p> You must be an administrator to view this page. </p>
+      </div>
+      `;
+    }
+  }
   else app.innerHTML = renderHome();
-  if (path === "/" || path === "") startHero();
-  updateCartCount();
+
+  if (path === "/" || path === "") {
+    startHero();
+    updateCartCount();
+    loadFaqs();
+  }
 }
 
 document.addEventListener("click", (e) => {
   const add = e.target.closest("[data-add]");
-  if (add) addToCart(add.dataset.add);
+  if (add) {
+    productId = add.dataset.add; // declares variable to store the html element's respective product id
+    inventoryItem = store.getInventory().find((i) => i.id === productId); // retrieve the product from store inventory that MATCHES the current product's ID
+    productInventoryQty = Number(inventoryItem.qty); // take qty value of the corresponding item in inventory
+
+    if (productInventoryQty <= 0) { //check if inventory stock > 0 AKA is there anything to add?
+      toast("Product is unavailable");
+      return;
+    }
+    else { //if stock is available...
+      cartProduct = store.getCart().find((i) => i.id === productId) //check cart if the corresponding product has already been added.
+      if (cartProduct) { //if product found in cart,
+        newQty = productInventoryQty - Number(cartProduct.qty); //declare new variable and find the result of subtracting current cart quantity from available stock.
+        if (newQty <= 0) { // if the result exceeds the current stock in inventory, return an error.
+          toast("Cannot exceed current stock.");
+          return; 
+        }
+        else { //otherwise, if it doesn't exceed current stock...
+          addToCart(add.dataset.add); //add to cart.
+        }
+      }
+      else {  //otherwise, if not in cart yet (and stock is available)...
+        addToCart(add.dataset.add); //add to cart.
+      }
+    }
+  }
 
   const filter = e.target.closest("[data-filter]");
   if (filter) location.hash = `#/shop?category=${encodeURIComponent(filter.dataset.filter)}`;
 
   const qty = e.target.closest("[data-qty]");
-  if (qty) {
-    const cart = store.getCart();
-    const item = cart.find((i) => i.id === qty.dataset.qty);
-    if (item) item.qty = Math.max(1, item.qty + Number(qty.dataset.delta));
-    store.setCart(cart);
-    route();
+
+  if (qty) { //if element with CSS selector [data-qty] is there
+    const productId = qty.dataset.qty; //declare product Id variable and store product Id there (data-qty stores product id)
+    const delta = Number(qty.dataset.delta); // declare delta variable and stores delta from same element
+
+    const cart = store.getCart(); //retrieves cart 
+    const inventory = store.getInventory(); //retrieves inventory
+
+    const item = cart.find(x => x.id === productId); //retrieves the corresponding element (item) from the cart
+    const product = inventory.find(x => x.id === productId); //retrieves corresponding item in inventory
+
+    if (!item || !product) return; //if item does not exist in cart or inventory do nothing (error handling)
+
+    const newQty = item.qty + delta;  //declare newqty variable, assign to it the sum of the quantity of the respective item in the cart and the difference
+
+    if (delta < 0 && newQty < 1) { //if delta is NEGATIVE (AKA using the - button to subtract units) AND the resulting quantity is lesser than 1, do nothing (error handling)
+      return;
+    }
+
+    if (delta > 0 && newQty > product.qty) { //if delta is POSITIVE (AKA using the + button to add more units) AND the resulting quantity exceeds the current stock, do nothing and return a toast error message
+      toast("Not enough stock available");
+      return;
+    }
+
+    item.qty = newQty; // assign value of new qty to cart item's qty. This change is saved in the cart array itself as find() retrieves the element itself and not a copy
+
+    store.setCart(cart); // save changes of temporary cart to main cart
+    route(); //"refresh" page to reflect changes
   }
 
   const remove = e.target.closest("[data-remove]");
   if (remove) {
-    store.setCart(store.getCart().filter((i) => i.id !== remove.dataset.remove));
+    store.setCart(store.getCart().filter((i) => i.id !== remove.dataset.remove)); //retrieves cart, looks for the corresponding item, removes it and sets cart)
     route();
   }
 
   if (e.target.id === "checkout") {
-    const user = store.getUser();
-    if (!user) {
+    const user = store.getUser(); //retrieves the current user
+    if (!user) { // if there is no user (not logged in), redirected to the account page
       toast("Please log in to checkout");
       location.hash = "#/account";
       return;
     }
+    const cart = store.getCart(); //declares cart variable and copies the cart array to store temporarily
+    const inventory = store.getInventory(); //declares inventory variable and copies the inventory array to store temporarily
+
+    //validation check if inventory still have stock for selected products AT time of checkout
+    for (const p of cart) { //for every entry in the cart array...
+      const matchingProduct = inventory.find((i) => i.id === p.id); //retrieve product FROM inventory whose id matches product FROM cart
+      if (matchingProduct.qty < p.qty) { //if stock is less than specified amount of product in cart...
+        toast(`Not enough stock for ${matchingProduct.name}`);
+        return;
+      }
+    }
+
+    for (const p of cart) { //for every entry in the cart array...
+      const matchingProduct = inventory.find((i) => i.id === p.id); //retrieve product FROM inventory whose id matches product FROM cart
+      matchingProduct.qty -= p.qty //deduct qty of product FROM cart from qty of product FROM inventory
+    }
+
     user.orders = (user.orders || 0) + 1;
-    store.setUser(user);
-    store.setCart([]);
+    store.setUser(user); //updates User
+    store.setInventory(inventory); //updates the current inventory
+    store.setCart([]); //empties the cart
+
     toast("Order placed. Thank you!");
-    location.hash = "#/";
+    location.hash = "#/"; //return to homepage
   }
 
   if (e.target.id === "logout") {
@@ -415,7 +636,7 @@ document.addEventListener("submit", (e) => {
       <div class="quote-box">
         Estimated offer for ${data.get("name")}
         <strong>${money(quote)}</strong>
-        Free pickup in Kolkata · Instant cash after verification
+        Free pickup in Cebu · Instant cash after verification
       </div>`;
   }
   if (e.target.id === "auth-form") {
@@ -430,10 +651,10 @@ document.addEventListener("submit", (e) => {
         toast("Account already exists");
         return;
       }
-      const user = { name, email, password, orders: 0 };
+      const user = { name, email, password, role, orders: 0 };
       users.push(user);
       store.setUsers(users);
-      store.setUser({ name, email, orders: 0 });
+      store.setUser({ name, email, role:"user", orders: 0 });
       toast("Account created");
       route();
       return;
@@ -443,7 +664,7 @@ document.addEventListener("submit", (e) => {
       toast("Invalid email or password");
       return;
     }
-    store.setUser({ name: found.name, email: found.email, orders: found.orders || 0 });
+    store.setUser({ name: found.name, email: found.email, role: found.role, orders: found.orders || 0 });
     toast("Welcome back");
     route();
   }
@@ -453,7 +674,7 @@ document.getElementById("search-input").addEventListener("input", (e) => {
   const q = e.target.value.trim().toLowerCase();
   const box = document.getElementById("search-dropdown");
   if (!q) { box.hidden = true; return; }
-  const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 5);
+  const hits = store.getInventory().filter((p) => p.name.toLowerCase().includes(q)).slice(0, 5);
   box.hidden = !hits.length;
   box.innerHTML = hits.map((p) => `<div class="search-item" data-goto="${p.id}"><span>${p.name}</span><span>${money(p.price)}</span></div>`).join("");
 });
