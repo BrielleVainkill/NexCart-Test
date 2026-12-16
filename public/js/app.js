@@ -48,24 +48,69 @@ function toast(msg) {
   setTimeout(() => el.remove(), 2200);
 }
 
-function updateCartCount() {
-  const count = store.getCart().reduce((sum, i) => sum + i.qty, 0);
-  document.querySelectorAll(".cart-count").forEach((n) => { n.textContent = count; });
+async function updateCartCount() {
+    try {
+        const response = await fetch("./api/cart.php");
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error("Failed to retrieve cart.");
+        }
+
+        const count = result.cart.reduce(
+            (sum, item) => sum + Number(item.quantity),
+            0
+        );
+
+        document.querySelectorAll(".cart-count").forEach((n) => {
+            n.textContent = count;
+        });
+
+    } catch (error) {
+        console.error(error);
+    }
 }
 
-function addToCart(id) {
-  const product = store.getInventory().find((p) => p.id === id);
-  if (!product || !product.qty) {
-    toast("This item is currently out of stock");
-    return;
-  }
-  const cart = store.getCart();
-  const existing = cart.find((i) => i.id === id);
-  if (existing) existing.qty += 1;
-  else cart.push({ id, qty: 1 });
-  store.setCart(cart);
-  toast(product.name + " added to cart");
+async function addToCart(id) {
+    try {
+        const response = await fetch("./api/cart.php", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                product_id: id,
+                quantity: 1
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            toast(result.message || "Unable to add product to cart.");
+            return;
+        }
+
+        // Retrieve product information for the toast
+        const cartResponse = await fetch("./api/cart.php");
+        const cartResult = await cartResponse.json();
+
+        const product = cartResult.cart.find(
+            p => Number(p.id) === Number(id)
+        );
+
+        if (product) {
+            toast(product.name + " added to cart");
+        }
+
+        updateCartCount();
+
+    } catch (error) {
+        console.error(error);
+        toast("Unable to add product to cart.");
+    }
 }
+
 
 function parseHash() {
   const raw = location.hash.replace(/^#/, "") || "/";
@@ -145,60 +190,46 @@ function renderHome() {
   `;
 }
 
+//generate the html struct in which products will be shown
 function renderShop(params) {
   setActiveNav("shop");
-  const category = params.get("category") || "All";
-  const q = (params.get("q") || "").toLowerCase();
-  const sort = params.get("sort") || "menu";
-  let items = store.getInventory().filter((p) => { //originally PRODUCTS.filter, but changed for functionality demonstration purposes
-    const catOk = category === "All" || p.category === category;
-    const qOk = !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
-    return catOk && qOk;
-  });
-  if (sort === "price") items = [...items].sort((a, b) => a.price - b.price);
-  if (sort === "price-desc") items = [...items].sort((a, b) => b.price - a.price);
-  if (sort === "latest") items = [...items].reverse();
-  const cats = ["All", ...new Set(store.getInventory().map((p) => p.category))];
+
   return `
     <div class="wrap">
+
+      <!-- SHOP -->
+
       <h1>Shop</h1>
+
       <div class="shop-bar">
-        <div class="filters">
-          ${cats.map((c) => `<button data-filter="${c}" class="${c === category ? "on" : ""}">${c}</button>`).join("")}
-        </div>
+        <div class="filters" id="shop-filters"> </div>
+
         <select id="sort">
-          <option value="menu" ${sort === "menu" ? "selected" : ""}>Default sorting</option>
-          <option value="latest" ${sort === "latest" ? "selected" : ""}>Sort by latest</option>
-          <option value="price" ${sort === "price" ? "selected" : ""}>Sort by price: low to high</option>
-          <option value="price-desc" ${sort === "price-desc" ? "selected" : ""}>Sort by price: high to low</option>
+          <option value="menu">Default sorting</option>
+          <option value="latest">Sort by latest</option>
+          <option value="price">Sort by price: low to high</option>
+          <option value="price-desc">Sort by price: high to low</option>
         </select>
       </div>
-      ${q ? `<p>Showing results for “${q}”</p>` : ""}
-      <div class="grid">${items.map(productCard).join("") || '<p class="empty">No products found.</p>'}</div>
+      
+      <!-- ex. showing results for (insert category) -->
+      <p id="shop-query"> </p>
+    
+      <!-- DISPLAY PRODUCT CARDS -->
+
+      <div class="grid" id="shop-container"> </div>
     </div>
   `;
 }
 
-function renderProduct(id) {
+
+function renderProduct() {
   setActiveNav("shop");
-  const p = store.getInventory().find((x) => x.id === id);
-  if (!p) return `<div class="wrap"><p class="empty">Product not found.</p></div>`;
+
   return `
-    <div class="wrap sell-hero">
-      <div>
-        <div class="thumb" style="height:280px;border-radius:16px">${p.emoji}</div>
+      <div class="wrap sell-hero" id="product-container">
+          <p>Loading product...</p>
       </div>
-      <div>
-        <span class="badge">${p.category}</span>
-        <h1 style="text-align:left;font-size:36px">${p.name}</h1>
-        <p>${p.specs}</p>
-        <p>Grade: ${p.grade} · Warranty: ${p.warranty}</p>
-        <p class="price" style="font-size:28px">${money(p.price)}</p>
-        ${p.qty
-          ? `<button class="btn" data-add="${p.id}">Add to cart</button>`
-          : `<button class="btn-ghost" disabled>Out of stock</button>`}
-      </div>
-    </div>
   `;
 }
 
@@ -285,7 +316,99 @@ function renderCart() {
   `;
 }
 
-async function loadProducts(divContainerId, type) {
+async function loadShop(params) {
+  const productContainer = document.getElementById("shop-container");
+  const filterContainer = document.getElementById("shop-filters");
+  const sortSelect = document.getElementById("sort");
+  const queryDisplay = document.getElementById("shop-query");
+
+  try {
+    const response = await fetch("./api/get_products.php");
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error("Unable to retrieve products.");
+    }
+
+    // Keep the retrieved products in memory
+    const products = result.products;
+
+    // Get initial filter settings from the URL
+    let category = params.get("category") || "All";
+    const q = (params.get("q") || "").toLowerCase();
+    let sort = params.get("sort") || "menu";
+
+    // Generate category buttons from retrieved products
+    const cats = ["All", ...new Set(products.map(p => p.category))];
+
+    filterContainer.innerHTML = cats.map(c => `
+      <button
+        data-filter="${c}"
+        class="${c === category ? "on" : ""}">
+        ${c}
+      </button>
+    `).join("");
+
+    sortSelect.value = sort;
+
+    queryDisplay.textContent = q ? `Showing results for "${q}"` : "";
+
+    // Apply filters and sorting
+    function updateProducts() {
+      let items = products.filter(p => {
+        const catOk = category === "All" || p.category === category;
+
+        const qOk = !q ||
+          p.name.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q);
+
+        return catOk && qOk;
+      });
+
+      if (sort === "price") {
+        items.sort((a, b) => Number(a.price) - Number(b.price));
+      }
+
+      if (sort === "price-desc") {
+        items.sort((a, b) => Number(b.price) - Number(a.price));
+      }
+
+      if (sort === "latest") {
+        items.reverse();
+      }
+
+      productContainer.innerHTML = items.map(productCard).join("");
+    }
+
+    // Initial product display
+    updateProducts();
+
+    // Category button events
+    filterContainer.addEventListener("click", e => {
+      const button = e.target.closest("[data-filter]");
+      if (!button) return;
+
+      category = button.dataset.filter;
+
+      filterContainer.querySelectorAll("[data-filter]").forEach(btn => {
+        btn.classList.toggle("on", btn.dataset.filter === category);
+      });
+
+      updateProducts();
+    });
+
+    // Sorting dropdown event
+    sortSelect.addEventListener("change", () => {
+      sort = sortSelect.value;
+      updateProducts();
+    });
+
+  } catch (error) {
+    console.error(error);
+    productContainer.textContent = "Unable to retrieve products.";
+  }
+}
+async function loadFeaturedProducts(divContainerId, type) {
   const productContainer = document.getElementById(divContainerId);
   
   try {
@@ -298,15 +421,11 @@ async function loadProducts(divContainerId, type) {
     } else if (type == "gaming laptops"){
       //have the endpoint query database for the first 4 products that are gaming laptops
       response = await fetch("./api/get_products.php?type=featured-gaming-laptops");
-    } else if (type == "all") { // for rendershop
-      //query database for all products and return
-      response = await fetch("./api/get_products.php");
-    }
-    else { //error handing just in case
+    } else { //error handing just in case
         throw new Error("Products type undefined.");
     }
 
-    result = await response.json();
+    const result = await response.json();
 
     //now populate the productcard containers
     productContainer.innerHTML = result.products.map(productCard).join("");
@@ -345,6 +464,58 @@ async function loadFaqs() {
         faqContainer.textContent = "Unable to load FAQs.";
     }
 }
+
+async function loadProduct(id) {
+    const container = document.getElementById("product-container");
+
+    try {
+        const response = await fetch(
+            `./api/get_products.php?id=${encodeURIComponent(id)}`
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error(result.message || "Failed to retrieve product.");
+        }
+
+        const p = result.products[0];
+
+        if (!p) {
+            container.innerHTML = `
+                <p class="empty">Product not found.</p>
+            `;
+            return;
+        }
+
+        container.innerHTML = `
+            <div>
+                <div class="thumb" style="height:280px;border-radius:16px">
+                    <img src="${p.image_path}" alt="${p.name}">
+                </div>
+            </div>
+
+            <div>
+                <span class="badge">${p.category}</span>
+                <h1 style="text-align:left;font-size:36px">${p.name}</h1>
+                <p>${p.description}</p>
+                <p>Grade: ${p.product_condition} · Warranty: ${p.warranty}</p>
+                <p class="price" style="font-size:28px">${money(p.price)}</p>
+
+                ${p.stock_qty > 0
+                    ? `<button class="btn" data-add="${p.id}">Add to cart</button>`
+                    : `<button class="btn-ghost" disabled>Out of stock</button>`
+                }
+            </div>
+        `;
+
+    } catch (error) {
+        console.error(error);
+        container.textContent = "Unable to retrieve product.";
+    }
+}
+
+/* RENDER FUNCTIONS */
 
 function renderInventory() {
   /*
@@ -515,8 +686,15 @@ async function startHero() {
 function route() {
   const { path, params } = parseHash();
   const app = document.getElementById("app");
-  if (path.startsWith("/product/")) app.innerHTML = renderProduct(path.split("/")[2]);
-  else if (path === "/shop") app.innerHTML = renderShop(params);
+  if (path.startsWith("/product/")){
+    const id = path.split("/")[2];
+    app.innerHTML = renderProduct();
+    loadProduct(id);
+  }
+  else if (path === "/shop"){
+    app.innerHTML = renderShop(params);
+    loadShop(params);
+  }
   else if (path === "/sell") app.innerHTML = renderSell();
   else if (path === "/cart") app.innerHTML = renderCart();
   else if (path === "/account") app.innerHTML = renderAccount();
@@ -540,8 +718,8 @@ function route() {
     startHero();
     updateCartCount();
     loadFaqs();
-    loadProducts("best-sellers-container", "best sellers");
-    loadProducts("gaming-laptops-container", "gaming laptops");
+    loadFeaturedProducts("best-sellers-container", "best sellers");
+    loadFeaturedProducts("gaming-laptops-container", "gaming laptops");
   }
 }
 
@@ -730,20 +908,50 @@ document.addEventListener("submit", (e) => {
   }
 });
 
-document.getElementById("search-input").addEventListener("input", (e) => {
-  const q = e.target.value.trim().toLowerCase();
-  const box = document.getElementById("search-dropdown");
-  if (!q) { box.hidden = true; return; }
-  const hits = store.getInventory().filter((p) => p.name.toLowerCase().includes(q)).slice(0, 5);
-  box.hidden = !hits.length;
-  box.innerHTML = hits.map((p) => `<div class="search-item" data-goto="${p.id}"><span>${p.name}</span><span>${money(p.price)}</span></div>`).join("");
+document.getElementById("search-input").addEventListener("input", async (e) => {
+    const q = e.target.value.trim();
+    const box = document.getElementById("search-dropdown");
+
+    if (!q) {
+        box.hidden = true;
+        return;
+    }
+
+    try {
+        const response = await fetch(
+            `./api/get_products.php?q=${encodeURIComponent(q)}`
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error("Failed to search products.");
+        }
+
+        const hits = result.products;
+
+        box.hidden = !hits.length;
+
+        box.innerHTML = hits.map(p => `
+            <div class="search-item" data-goto="${p.id}">
+                <span>${p.name}</span>
+                <span>${money(p.price)}</span>
+            </div>
+        `).join("");
+
+    } catch (error) {
+        console.error(error);
+        box.hidden = true;
+    }
 });
 
 document.getElementById("search-dropdown").addEventListener("click", (e) => {
-  const item = e.target.closest("[data-goto]");
-  if (!item) return;
-  document.getElementById("search-dropdown").hidden = true;
-  location.hash = `#/product/${item.dataset.goto}`;
+    const item = e.target.closest("[data-goto]");
+
+    if (!item) return;
+
+    document.getElementById("search-dropdown").hidden = true;
+    location.hash = `#/product/${item.dataset.goto}`;
 });
 
 window.addEventListener("hashchange", route);
