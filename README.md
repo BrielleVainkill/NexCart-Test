@@ -1,50 +1,166 @@
 # NexCart
 
-Frontend clone of [nexcart.in](https://nexcart.in/) with five working features. Open `index.html` in a browser.
+NexCart is a laptop e-commerce web application inspired by [nexcart.in](https://nexcart.in/). It allows customers to browse laptops, manage a shopping cart, create accounts, and place orders. Administrators can manage product inventory and monitor customer orders.
+
+The application uses a **vanilla JavaScript frontend**, a **PHP backend**, and a **MySQL database**.
 
 ## Features
 
-1. **Product search** — live suggestions in the header, then filtered shop results
-2. **Shop catalog** — category filters, price sorting, product details
-3. **Sell laptop** — instant valuation quote from model, RAM, and condition
-4. **Shopping cart** — add, change quantity, remove, and checkout
-5. **My account** — register, log in, and log out (saved in the browser)
+### Customer Features
 
-Cart and accounts use `localStorage` so they persist on refresh.
+1. **Product Search**
+   - Live product suggestions in the navigation bar.
+   - Search products by name.
+   - Filter and sort products in the shop catalog.
 
-## Run locally
+2. **Shop Catalog**
+   - Browse available laptops.
+   - Filter products by category.
+   - Sort products.
+   - View individual product details, specifications, condition, warranty, price, and availability.
 
-Double-click `index.html`, or from this folder:
+3. **Sell Laptop**
+   - Dedicated page for customers interested in selling laptops.
+   - Product valuation interface.
+
+4. **Shopping Cart**
+   - Add products to the cart.
+   - Increase or decrease item quantities.
+   - Remove items.
+   - Validate quantities against available stock.
+   - Cart persists across page refreshes using PHP sessions.
+
+5. **User Accounts**
+   - Register an account.
+   - Log in and log out.
+   - View account information.
+   - Session-based authentication.
+
+6. **Checkout**
+   - Review ordered products, quantities, and subtotals.
+   - View product thumbnails.
+   - Enter a shipping address.
+   - Place orders and calculate totals using database prices.
+   - Automatically deduct purchased quantities from inventory.
+
+### Administrator Features
+
+1. **Admin Dashboard**
+   - Restricted to administrator accounts.
+   - Accessible through a dedicated navigation link.
+
+2. **Inventory Management**
+   - View products and available stock.
+   - Search products.
+   - Sort inventory by name, category, price, and stock quantity.
+   - Add or deduct stock.
+   - Save inventory changes to the database.
+
+3. **Order Management**
+   - View customer orders.
+   - View customer names, order dates, item quantities, totals, and fulfillment statuses.
+   - Search and sort orders.
+   - Display pending and fulfilled order statuses.
+
+## Technologies Used
+
+### Frontend
+- HTML5
+- CSS3
+- Vanilla JavaScript
+- Fetch API
+- JavaScript DOM manipulation
+
+### Backend
+- PHP
+- MySQL
+- PDO (PHP Data Objects)
+- PHP Sessions
+- JSON-based API endpoints
+
+### Development Tools
+- Visual Studio Code
+- XAMPP
+- phpMyAdmin
+- Git and GitHub
+
+## Installation and Setup
+
+### Requirements
+
+- XAMPP (Apache and MySQL)
+- PHP
+- MySQL or MariaDB
+- A modern web browser
+
+### 1. Clone the Repository
 
 ```bash
-npx --yes serve .
+https://github.com/BrielleVainkill/NexCart-Test/
 ```
 
-# Update notes
-- A copy of the product inventory is now stored in local storage for demonstration purposes.
-- The copy is now used in place of the PRODUCTS array so changes to stock can reflect properly.
-Note: unlike the Cart object which persists, the inventory is reset to default values whenever you refresh.
+Alternatively, download the repository and extract it into your XAMPP `htdocs` directory.
 
-- Added Working qty buttons for the Cart page.
-- Added logic to:
-    - return an error if exceeding inventory quantity
-    - disable and white out the "-" button if qty is 1
-    - disable and white out the "+" button if cart product qty is greater than or equal to available product stock
-- Clicking the Checkout button now deducts from inventory stock if checkout is successful.
-- Clicking the Checkout button returns an error if:
-    - the amount of product in the cart specified exceeds the amount of product in stock at the time of checkout. 
-- Adding to cart via the "Add to Cart" button on the product cards returns an error if:
-    - Stock is unavailable.
-    - If current quantity in cart exceeds the available stock.
-- The "Add to cart" button is automatically disabled and changed to "Stock unavailable" if stock is unavailable.
-------------------
-## Bugfixes:
-- ~~Cannot use the "Add to cart" button to add OTHER products to the cart if the entire stock of at least one product is already in the cart.~~
-- ~~Cannot use the "-" quantity button to deduct from the specified quantity in the cart if the current quantity exceeds inventory stock.~~
-- ~~Product cards on the home page do not get disabled if product is out of stock.~~
-------
-## Todo
--  Display products from database
-- signup and login system
-- order/cart/checkout system
-  
+### 2. Configure the Database
+
+1. Start Apache and MySQL from the XAMPP Control Panel.
+2. Open phpMyAdmin at `http://localhost/phpmyadmin`.
+3. Create a database named `nexcart`.
+4. Create the required database tables.
+5. Update the database credentials in:
+
+```text
+app/config/database.php
+```
+
+### 3. Configure the Application
+
+Make sure the PHP session and database configuration files contain the correct local development settings.
+
+The application uses PHP sessions for authentication and shopping cart persistence.
+
+### 4. Run the Application
+
+Place the project inside:
+
+```text
+C:\xampp\htdocs\NexCart
+```
+
+Open the application in your browser:
+
+```text
+http://localhost/NexCart/public/
+```
+
+**Important:** Run the application through Apache using XAMPP. Opening `index.html` directly or using a static development server will not execute PHP scripts.
+
+## Database Overview
+
+The application uses MySQL to store its data.
+
+| Table | Purpose |
+|---|---|
+| `users` | Customer and administrator accounts |
+| `products` | Laptop listings and inventory |
+| `orders` | Customer orders and shipping information |
+| `order_items` | Individual products belonging to each order |
+| `faqs` | Frequently asked questions |
+| `slides` | Homepage hero slider content |
+
+## Authentication and Security
+
+- Passwords are hashed using PHP's `password_hash()`.
+- Password verification uses `password_verify()`.
+- PHP sessions maintain authenticated user identities.
+- Administrator access is checked on the backend.
+- Database queries use prepared statements through PDO.
+- Order placement uses database transactions to ensure stock deductions and order records are handled together.
+- Product prices and stock availability are verified against the database during checkout.
+
+## Development Status
+
+NexCart is an ongoing development project. Core customer functionality, database integration, authentication, checkout, inventory management, and order listing are implemented.
+
+Additional improvements and features are still being developed.
+
