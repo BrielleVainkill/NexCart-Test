@@ -396,3 +396,112 @@ button:disabled {
   .grid, .quotes { grid-template-columns: repeat(2, 1fr); }
   .sell-hero, .steps, .footer-grid { grid-template-columns: 1fr; }
 }
+
+/**** INVENTORY CSS*****/
+
+/* Inventory toolbar */
+.inventory-toolbar {
+    margin: 20px 0;
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+}
+
+.inventory-toolbar input {
+    width: 100%;
+    max-width: 400px;
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    font: inherit;
+}
+
+/* Scrollable table container */
+.inventory-table-container {
+    max-height: 500px;
+    overflow: auto;
+    border: 1px solid #ddd;
+    border-radius: 10px;
+}
+
+/* Inventory table */
+.inventory-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 650px;
+}
+
+.inventory-table th,
+.inventory-table td {
+    padding: 14px;
+    text-align: left;
+    border-bottom: 1px solid #ddd;
+}
+
+.inventory-table th {
+    background: #f3f3f3;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+
+.inventory-table th button {
+    border: none;
+    background: none;
+    font: inherit;
+    font-weight: bold;
+    cursor: pointer;
+    padding: 0;
+}
+
+.inventory-table th button:hover {
+    color: #007bff;
+}
+
+.inventory-table tbody tr:hover {
+    background: #f8f8f8;
+}
+
+.inventory-table td small {
+    color: #777;
+    font-size: 12px;
+}
+
+.inventory-table td button {
+    min-width: 32px;
+    margin-right: 4px;
+}
+
+.stock-change {
+    color: #007bff;
+    font-weight: bold;
+}
+
+/***** ACCOUNT *****/
+
+#account-container {
+    text-align: center;
+    background: linear-gradient(180deg, #ececec, #f7f7f7);
+}
+
+/***** ADMIN *****/
+.admin-tabs {
+    display: flex;
+    gap: 10px;
+    margin: 20px 0;
+    border-bottom: 1px solid #ddd;
+    padding-bottom: 12px;
+}
+
+.admin-tabs button {
+    min-width: 110px;
+}
+.status-fulfilled {
+    background-color: #d4edda;
+    color: #155724;
+}
+
+.status-pending {
+    background-color: #ffe0b2;
+    color: #9a4d00;
+}

@@ -1,40 +1,16 @@
-const CART_KEY = "nexcart_cart";
-const USER_KEY = "nexcart_user";
-const USERS_KEY = "nexcart_users";
-//inventory is stored in local storage for now
-const INVENTORY_KEY = "nexcart_inventory"
-
-const store = {
-  getCart() {
-    try { return JSON.parse(localStorage.getItem(CART_KEY) || "[]"); } catch { return []; }
-  },
-  setCart(cart) {
-    localStorage.setItem(CART_KEY, JSON.stringify(cart));
-    updateCartCount();
-  },
-  getUser() {
-    try { return JSON.parse(localStorage.getItem(USER_KEY) || "null"); } catch { return null; }
-  },
-  setUser(user) {
-    if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
-    else localStorage.removeItem(USER_KEY);
-  },
-  getUsers() {
-    try { return JSON.parse(localStorage.getItem(USERS_KEY) || "[]"); } catch { return []; }
-  },
-  setUsers(users) {
-    localStorage.setItem(USERS_KEY, JSON.stringify(users));
-  },
-  getInventory() {
-    try { return JSON.parse(localStorage.getItem(INVENTORY_KEY) || "[]"); } catch { return []; }
-  },
-  setInventory(products) {
-    localStorage.setItem(INVENTORY_KEY, JSON.stringify(products));
-  }
-}
-
-store.setUsers(nexcart_users) //sets premade user accounts listed in data.js
-store.setInventory(PRODUCTS) //sets nexcart inventory, defined in data.js in local storage
+//inventory variables
+let inventoryChanges = {};
+let inventoryProducts = [];
+let inventorySort = {
+    column: "name",
+    direction: "asc"
+};
+//order variables
+let orders = [];
+let orderSort = {
+    column: "created_at",
+    direction: "desc"
+};
 
 async function updateAccountNavLabel() {
 
@@ -270,7 +246,6 @@ function renderShop(params) {
   `;
 }
 
-
 function renderProduct() {
   setActiveNav("shop");
 
@@ -362,6 +337,38 @@ async function updateCartQuantity(productId, quantity) {
     }
 }
 
+function renderAdminDashboard() {
+    setActiveNav("admin");
+
+    return `
+        <div class="wrap">
+            <h1>Admin Dashboard</h1>
+
+            <div class="admin-tabs">
+                <button
+                    class="btn"
+                    data-admin-tab="inventory"
+                    id="tab-inventory"
+                >
+                    Inventory
+                </button>
+
+                <button
+                    class="btn-ghost"
+                    data-admin-tab="orders"
+                    id="tab-orders"
+                >
+                    Orders
+                </button>
+            </div>
+
+            <div id="admin-content">
+                <p>Loading dashboard...</p>
+            </div>
+        </div>
+    `;
+}
+
 /**** LOAD FUNCTIONS*****/
 
 async function loadCheckout() {
@@ -426,6 +433,60 @@ async function loadCheckout() {
         container.innerHTML = "<p>Unable to load checkout.</p>";
     }
 }
+
+// Retrieve products from the database
+async function loadInventory() {
+    const tbody = document.getElementById("inventory-table-body");
+
+    try {
+        const response = await fetch("./api/get_products.php");
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error("Unable to retrieve inventory.");
+        }
+
+        inventoryProducts = result.products;
+
+        renderInventoryTable();
+
+    } catch (error) {
+        console.error(error);
+
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5">Unable to load inventory.</td>
+            </tr>
+        `;
+    }
+}
+
+async function loadOrders() {
+    const tbody = document.getElementById("orders-table-body");
+
+    try {
+        const response = await fetch("./api/get_orders.php");
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error(result.message || "Unable to retrieve orders.");
+        }
+
+        orders = result.orders;
+
+        renderOrdersTable();
+
+    } catch (error) {
+        console.error(error);
+
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="7">Unable to load orders.</td>
+            </tr>
+        `;
+    }
+}
+
 async function loadAccount() {
   const container = document.getElementById("account-container");
 
@@ -454,7 +515,7 @@ async function loadAccount() {
       // Display account information
       container.innerHTML = `
           <h1 id="account-heading"></h1>
-          <p>Signed in as <b id="account-name"></b></p>
+          <p><b id="account-name"></b></p>
           <p id="account-email"></p>
           <p id="account-phone"></p>
           <p id="account-role"></p>
@@ -474,7 +535,7 @@ async function loadAccount() {
           "Phone: " + (user.phone || "Not provided");
 
       document.getElementById("account-role").textContent =
-          "Account type: " + user.role;
+          user.role.toUpperCase();
 
   } catch (error) {
       console.error(error);
@@ -792,50 +853,333 @@ function renderCheckout() {
     `;
 }
 
-function renderInventory() {
-  /*
-  setActiveNav("inventory");
-  const user = store.getUser() //get user data
-  if (user && user.role == "admin") {
-
-    const rows = store.getInventory().map((item) => { //for every item in PRODUCTS
-      //const p = PRODUCTS.find((x) => x.id === item.id);
-      return `
-        <tr>
-          <td>${item.name}</td>
-          <td>${money(item.price)}</td>
-          <td>
-            <div class="qty">
-              <button data-qty="${item.id}" data-delta="-1">-</button>
-              <span>${item.qty}</span>
-              <button data-qty="${item.id}" data-delta="1">+</button>
-            </div>
-          </td>
-        </tr>
-      `;
-    }).join(""); //append as STRING
-
+function renderOrdersContent() {
     return `
-    <div class="wrap">
-      <h2 class="section-title" id="quote">Product Inventory</h2>
-      <table class="cart-table">
-        <thead> <tr> <th>Product</th> <th>Price</th> <th>Qty</th> </tr> </thead>
-        <tbody>${rows}</tbody>
-      </table>
-    </div>
+        <h2>Order Management</h2>
+
+        <div class="inventory-toolbar">
+            <input
+                type="search"
+                id="orders-search"
+                placeholder="Search by order ID or customer..."
+            >
+        </div>
+
+        <div class="inventory-table-container">
+            <table class="inventory-table">
+                <thead>
+                    <tr>
+                        <th>
+                            <button data-order-sort="id">
+                                Order ID ↕
+                            </button>
+                        </th>
+
+                        <th>
+                            <button data-order-sort="customer_name">
+                                Customer ↕
+                            </button>
+                        </th>
+
+                        <th>
+                            <button data-order-sort="created_at">
+                                Date ↕
+                            </button>
+                        </th>
+
+                        <th>
+                            <button data-order-sort="item_quantity">
+                                Items ↕
+                            </button>
+                        </th>
+
+                        <th>
+                            <button data-order-sort="total_price">
+                                Total ↕
+                            </button>
+                        </th>
+
+                        <th>
+                            <button data-order-sort="fulfilled">
+                                Status ↕
+                            </button>
+                        </th>
+
+                        <th>
+                          Actions  
+                        </th>
+                    </tr>
+                </thead>
+
+                <tbody id="orders-table-body">
+                    <tr>
+                        <td colspan="7">Loading orders...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
     `;
-  }
-  else {
-    return `
-    <div class="wrap">
-      <h1> Access denied </h1>
-      <p> You must be an administrator to view this page. </p>
-    </div>
-    `;   
-  }
- */
 }
 
+/*****TABLE RENDER FUNCTIONS*****/
+
+function renderInventoryContent() {
+    setActiveNav("admin");
+
+    return `
+        <div class="wrap">
+            <h1>Inventory Management</h1>
+                   
+            <div class="inventory-toolbar">
+                <input
+                    type="search"
+                    id="inventory-search"
+                    placeholder="Search products..."
+                >
+                <button class="btn" id="save-inventory">
+                  Save Changes
+                </button>
+            </div>
+
+            <div class="inventory-table-container">
+                <table class="inventory-table">
+                    <thead>
+                        <tr>
+                            <th>
+                                <button data-sort="name">
+                                    Product ↕
+                                </button>
+                            </th>
+                            <th>
+                                <button data-sort="category">
+                                    Category ↕
+                                </button>
+                            </th>
+                            <th>
+                                <button data-sort="price">
+                                    Price ↕
+                                </button>
+                            </th>
+                            <th>
+                                <button data-sort="stock_qty">
+                                    Stock ↕
+                                </button>
+                            </th>
+                            <th>
+                                Actions
+                            </th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="inventory-table-body">
+                        <tr>
+                            <td colspan="5">Loading inventory...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
+}
+
+function renderOrdersTable() {
+    const tbody = document.getElementById("orders-table-body");
+
+    const search = document
+        .getElementById("orders-search")
+        .value
+        .trim()
+        .toLowerCase();
+
+    // Filter orders
+    let filteredOrders = orders.filter(order => {
+        return (
+            String(order.id).includes(search) ||
+            order.customer_name.toLowerCase().includes(search)
+        );
+    });
+
+    // Sort orders
+    filteredOrders.sort((a, b) => {
+        const column = orderSort.column;
+
+        let valueA = a[column];
+        let valueB = b[column];
+
+        if (
+            ["id", "item_quantity", "total_price", "fulfilled"].includes(column)
+        ) {
+            valueA = Number(valueA);
+            valueB = Number(valueB);
+
+            return orderSort.direction === "asc"
+                ? valueA - valueB
+                : valueB - valueA;
+        }
+
+        return orderSort.direction === "asc"
+            ? String(valueA).localeCompare(String(valueB))
+            : String(valueB).localeCompare(String(valueA));
+    });
+
+    if (filteredOrders.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="7">No orders found.</td>
+            </tr>
+        `;
+        return;
+    }
+
+    tbody.innerHTML = filteredOrders.map(order => {
+        const fulfilled = Number(order.fulfilled) === 1;
+
+        const date = new Date(
+            order.created_at.replace(" ", "T")
+        );
+
+
+    return `
+        <tr>
+            <td>#${order.id}</td>
+            <td>${order.customer_name}</td>
+            <td>${date.toLocaleString()}</td>
+            <td>
+                ${order.item_quantity}
+                ${Number(order.item_quantity) === 1 ? "item" : "items"}
+            </td>
+            <td>${money(order.total_price)}</td>
+            <td>
+                ${fulfilled
+                    ? `<span class="badge status-fulfilled">Fulfilled</span>`
+                    : `<span class="badge status-pending">Pending</span>`
+                }
+            </td>
+            <td>
+                ${fulfilled
+                    ? `<button class="btn-ghost" disabled>Completed</button>`
+                    : `<button class="btn"
+                        data-fulfill-order="${order.id}">
+                        Mark as Fulfilled
+                      </button>`
+                }
+            </td>
+        </tr>
+    `;
+    }).join("");
+}
+
+
+/*****TAB SWITCHING FUNCTION FOR ADMIN DASHBOARD*****/
+
+function showAdminTab(tab) {
+    const content = document.getElementById("admin-content");
+
+    // Update active tab styling
+    document.getElementById("tab-inventory").className =
+        tab === "inventory" ? "btn" : "btn-ghost";
+
+    document.getElementById("tab-orders").className =
+        tab === "orders" ? "btn" : "btn-ghost";
+
+    // Display selected section
+    if (tab === "inventory") {
+        content.innerHTML = renderInventoryContent();
+        loadInventory();
+    }
+
+    else if (tab === "orders") {
+        content.innerHTML = renderOrdersContent();
+        loadOrders();
+    }
+}
+
+function renderInventoryTable() {
+    const tbody = document.getElementById("inventory-table-body");
+
+    // Get the current search input
+    const search = document
+        .getElementById("inventory-search")
+        .value
+        .trim()
+        .toLowerCase();
+
+    // Filter products
+    let filteredProducts = inventoryProducts.filter(product => {
+        return (
+            product.name.toLowerCase().includes(search) ||
+            product.category.toLowerCase().includes(search)
+        );
+    });
+
+    // Sort products
+    filteredProducts.sort((a, b) => {
+        const column = inventorySort.column;
+
+        let valueA = a[column];
+        let valueB = b[column];
+
+        // Numeric comparison for price and stock
+        if (column === "price" || column === "stock_qty") {
+            valueA = Number(valueA);
+            valueB = Number(valueB);
+
+            return inventorySort.direction === "asc"
+                ? valueA - valueB
+                : valueB - valueA;
+        }
+
+        // Text comparison for other columns
+        return inventorySort.direction === "asc"
+            ? String(valueA).localeCompare(String(valueB))
+            : String(valueB).localeCompare(String(valueA));
+    });
+
+    // Display products
+    if (filteredProducts.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5">No products found.</td>
+            </tr>
+        `;
+        return;
+    }
+
+  tbody.innerHTML = filteredProducts.map(product => {
+      const change = inventoryChanges[product.id] || 0;
+      const newStock = Number(product.stock_qty) + change;
+
+      return `
+          <tr>
+              <td>${product.name}</td>
+              <td>${product.category}</td>
+              <td>${money(product.price)}</td>
+              <td>
+                  ${product.stock_qty}
+                  ${change !== 0
+                      ? `<span class="stock-change">
+                          (${change > 0 ? "+" : ""}${change})
+                        </span>`
+                      : ""}
+                  <br>
+                  <small>New stock: ${newStock}</small>
+              </td>
+              <td>
+                  <button
+                      class="btn"
+                      data-stock-add="${product.id}"
+                  >+</button>
+
+                  <button
+                      class="btn-ghost"
+                      data-stock-deduct="${product.id}"
+                      ${newStock <= 0 ? "disabled" : ""}
+                  >−</button>
+              </td>
+          </tr>
+      `;
+  }).join("");
+}
 
 function renderAuthForm() {
     return `
@@ -958,9 +1302,77 @@ async function startHero() {
   }
 }
 
+async function checkAdminAccess() {
+    try {
+        const response = await fetch("./api/get_user.php");
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            return false;
+        }
+
+        return result.user.role === "admin";
+
+    } catch (error) {
+        console.error("Unable to verify admin access:", error);
+        return false;
+    }
+}
+
+/*****INVENTORY FUNCTIONS*****/
+
+async function saveInventoryChanges() {
+    const changes = Object.fromEntries(
+        Object.entries(inventoryChanges)
+            .filter(([id, change]) => change !== 0)
+    );
+
+    if (Object.keys(changes).length === 0) {
+        toast("There are no changes to save.");
+        return;
+    }
+
+    const saveButton = document.getElementById("save-inventory");
+
+    saveButton.disabled = true;
+    saveButton.textContent = "Saving...";
+
+    try {
+        const response = await fetch("./api/update_inventory.php", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ changes })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error(result.message || "Unable to save changes.");
+        }
+
+        toast(result.message);
+
+        // Clear pending adjustments
+        inventoryChanges = {};
+
+        // Retrieve updated stock from the database
+        await loadInventory();
+
+    } catch (error) {
+        console.error(error);
+        toast(error.message || "Unable to save inventory changes.");
+
+    } finally {
+        saveButton.disabled = false;
+        saveButton.textContent = "Save Changes";
+    }
+}
+
 /*****ROUTE*****/
 
-function route() {
+async function route() {
   const { path, params } = parseHash();
   const app = document.getElementById("app");
   if (path.startsWith("/product/")){
@@ -985,19 +1397,23 @@ function route() {
     app.innerHTML = renderCheckout();
     loadCheckout();
   }
-  else if (path === "/inventory") {
-    const user = store.getUser();
-    if (user && user.role === "admin") {
-      app.innerHTML = renderInventory();
-    }
-    else {
-      app.innerHTML = `
-      <div class="wrap">
-        <h1> Access denied </h1>
-        <p> You must be an administrator to view this page. </p>
-      </div>
-      `;
-    }
+  else if (path === "/admin") {
+      app.innerHTML = "<div class='wrap'><p>Checking administrator access...</p></div>";
+
+      const isAdmin = await checkAdminAccess();
+
+      if (isAdmin) {
+        app.innerHTML = renderAdminDashboard();
+        showAdminTab("inventory");
+      } else {
+          app.innerHTML = `
+              <div class="wrap">
+                  <h1>Access Denied</h1>
+                  <p>You must be an administrator to view this page.</p>
+                  <a href="#/" class="btn" data-link>Return Home</a>
+              </div>
+          `;
+      }
   }
   else app.innerHTML = renderHome();
 
@@ -1402,6 +1818,20 @@ document.getElementById("search-input").addEventListener("input", async (e) => {
     }
 });
 
+/***** TABLE SEARCH INPUT HANDLER *****/
+
+document.addEventListener("input", (e) => {
+
+    if (e.target.id === "inventory-search") {
+        renderInventoryTable();
+    }
+
+    if (e.target.id === "orders-search") {
+        renderOrdersTable();
+    }
+
+});
+
 document.getElementById("search-dropdown").addEventListener("click", (e) => {
     const item = e.target.closest("[data-goto]");
 
@@ -1410,6 +1840,148 @@ document.getElementById("search-dropdown").addEventListener("click", (e) => {
     document.getElementById("search-dropdown").hidden = true;
     location.hash = `#/product/${item.dataset.goto}`;
 });
+
+/***** TABLE EVENT LISTENERS *****/
+
+document.addEventListener("click", (e) => {
+
+    // Admin dashboard tabs
+    const adminTab = e.target.closest("[data-admin-tab]");
+
+    if (adminTab) {
+        showAdminTab(adminTab.dataset.adminTab);
+        return;
+    }
+
+    // Add stock
+    const addButton = e.target.closest("[data-stock-add]");
+
+    if (addButton) {
+
+        const productId = addButton.dataset.stockAdd;
+
+        inventoryChanges[productId] =
+            (inventoryChanges[productId] || 0) + 1;
+
+        renderInventoryTable();
+        return;
+    }
+
+    // Deduct stock
+    const deductButton = e.target.closest("[data-stock-deduct]");
+
+    if (deductButton) {
+        const productId = deductButton.dataset.stockDeduct;
+
+        const product = inventoryProducts.find(
+            p => String(p.id) === productId
+        );
+
+        if (!product) return;
+
+        const currentChange = inventoryChanges[productId] || 0;
+        const newStock = Number(product.stock_qty) + currentChange;
+
+        if (newStock <= 0) return;
+
+        inventoryChanges[productId] = currentChange - 1;
+
+        renderInventoryTable();
+        return;
+    }
+
+    // Inventory Sorting
+    const sortButton = e.target.closest("[data-sort]");
+
+    if (sortButton) {
+        const column = sortButton.dataset.sort;
+
+        if (inventorySort.column === column) {
+            inventorySort.direction =
+                inventorySort.direction === "asc" ? "desc" : "asc";
+        } else {
+            inventorySort.column = column;
+            inventorySort.direction = "asc";
+        }
+
+        renderInventoryTable();
+        return;
+    }
+
+    // Save changes
+    const saveButton = e.target.closest("#save-inventory");
+
+    if (saveButton) {
+        saveInventoryChanges();
+        return;
+    }
+
+  // Order sorting
+  const orderSortButton = e.target.closest("[data-order-sort]");
+
+  if (orderSortButton) {
+      const column = orderSortButton.dataset.orderSort;
+
+      if (orderSort.column === column) {
+          orderSort.direction =
+              orderSort.direction === "asc" ? "desc" : "asc";
+      } else {
+          orderSort.column = column;
+          orderSort.direction = "asc";
+      }
+
+      renderOrdersTable();
+      return;
+  }
+});
+
+/*****ORDERS CLICK LISTENER*****/
+
+document.addEventListener("click", async (e) => {
+    const button = e.target.closest("[data-fulfill-order]");
+
+    if (!button) return;
+
+    const orderId = button.dataset.fulfillOrder;
+
+    button.disabled = true;
+    button.textContent = "Updating...";
+
+    try {
+        const response = await fetch("./api/fulfill_order.php", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                order_id: orderId
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error(
+                result.message || "Unable to update order."
+            );
+        }
+
+        toast(result.message);
+
+        // Retrieve the updated orders from the database
+        await loadOrders();
+
+    } catch (error) {
+        console.error(error);
+        toast(error.message || "Unable to update order.");
+
+        button.disabled = false;
+        button.textContent = "Mark as Fulfilled";
+    }
+});
+
+
+
 
 window.addEventListener("hashchange", route);
 route();

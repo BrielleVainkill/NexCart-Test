@@ -1,3 +1,4 @@
+//moved to database
 const nexcart_users = [
   {
     name: "adm",
@@ -14,7 +15,7 @@ const nexcart_users = [
   }
 ]
 
-
+//moved to database
 const PRODUCTS = [
   { id: "mba-m1", name: "Macbook Air M1", category: "Macbooks", price: 36000, grade: "Excellent", warranty: "12 months", qty: 5, emoji: "💻", specs: "8GB RAM · 256GB SSD" },
   { id: "hp-15s", name: "HP 15s slim", category: "Laptops", price: 25000, grade: "Good", warranty: "6 months", qty: 3, emoji: "💻", specs: "8GB RAM · 512GB SSD" },
@@ -26,6 +27,7 @@ const PRODUCTS = [
   { id: "nitro-5", name: "Acer Nitro 5", category: "Gaming Laptops", price: 52000, grade: "Good", warranty: "12 months", qty: 5, emoji: "🎮", specs: "16GB RAM · RTX 3050" }
 ];
 
+//unused, moved to database
 const SLIDES = [
   { title: "Laptops Under Warranty", text: "Certified premium laptops with full official warranty.", cta: "Shop now", href: "#/shop" },
   { title: "Gaming Laptops", text: "High-performance machines for the ultimate gaming experience.", cta: "Browse gaming", href: "#/shop?category=Gaming%20Laptops" },
@@ -42,6 +44,7 @@ const FAQS = [
   { q: "Are accessories (charger, cable) included?", a: "Most products include essential accessories — charger or cable when applicable. The product listing notes exactly what's included." },
   { q: "How do you grade the device condition?", a: "Devices are graded (e.g., Excellent, Good, Fair) based on cosmetic condition and battery health. Each product page shows the grade and images." }
 ];
+
 
 const SELL_BASE = {
   "MacBook Air M1": 34000,
