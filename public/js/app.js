@@ -247,13 +247,21 @@ function renderShop(params) {
 }
 
 function renderProduct() {
-  setActiveNav("shop");
+    setActiveNav("shop");
 
-  return `
-      <div class="wrap sell-hero" id="product-container">
-          <p>Loading product...</p>
-      </div>
-  `;
+    return `
+        <div class="wrap" id="product-container">
+
+            <a href="#/shop" class="back-to-shop" data-link>
+                ← Back to Shop
+            </a>
+
+            <div class="sell-hero" id="product-details">
+                <p>Loading product...</p>
+            </div>
+
+        </div>
+    `;
 }
 
 function renderSell() {
@@ -371,16 +379,13 @@ function renderAdminDashboard() {
 
 /**** LOAD FUNCTIONS*****/
 
+
 async function loadCheckout() {
     const container = document.getElementById("checkout-container");
-
-    console.log("Checkout container:", container);
 
     try {
         const response = await fetch("./api/cart.php");
         const result = await response.json();
-
-        console.log("Cart response:", result);
 
         if (!response.ok || !result.success) {
             throw new Error("Unable to retrieve cart.");
@@ -390,8 +395,10 @@ async function loadCheckout() {
 
         if (cart.length === 0) {
             container.innerHTML = `
-                <p>Your cart is empty.</p>
-                <a href="#/shop" class="btn">Continue shopping</a>
+                <div class="empty-checkout">
+                    <p>Your cart is empty.</p>
+                    <a href="#/shop" class="btn">Continue Shopping</a>
+                </div>
             `;
             return;
         }
@@ -402,30 +409,96 @@ async function loadCheckout() {
         );
 
         container.innerHTML = `
-            <h2>Order Summary</h2>
+            <div class="checkout-layout">
 
-            ${cart.map(item => `
-                <div class="checkout-item">
-                    <span>${item.name} × ${item.quantity}</span>
-                    <span>${money(item.price * item.quantity)}</span>
-                </div>
-            `).join("")}
+                <!-- LEFT: ORDER SUMMARY -->
+                <section class="checkout-summary">
+                    <h2>Order Summary</h2>
+                    <p class="checkout-subtitle">
+                        Review your items before placing your order.
+                    </p>
 
-            <h3>Total: ${money(total)}</h3>
+                    <div class="checkout-table-container">
+                        <table class="checkout-table">
+                            <thead>
+                                <tr>
+                                    <th>Product</th>
+                                    <th>Subtotal</th>
+                                </tr>
+                            </thead>
 
-            <form id="checkout-form">
-                <label for="shipping-address">Shipping Address</label>
-                <textarea
-                    id="shipping-address"
-                    name="shipping_address"
-                    required
-                    placeholder="Enter your complete shipping address"
-                ></textarea>
+                            <tbody>
+                                ${cart.map(item => `
+                                    <tr>
+                                        <td>
+                                            <div class="checkout-product">
+                                                <img
+                                                    src="${item.image_path}"
+                                                    alt="${item.name}"
+                                                    class="checkout-product-image"
+                                                >
 
-                <button type="submit" id="place-order" class="btn">
-                    Place Order
-                </button>
-            </form>
+                                                <div class="checkout-product-info">
+                                                    <span class="checkout-product-name">
+                                                        ${item.name}
+                                                    </span>
+
+                                                    <span class="checkout-product-quantity">
+                                                        Quantity: ${item.quantity}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </td>
+
+                                        <td>
+                                            ${money(Number(item.price) * Number(item.quantity))}
+                                        </td>
+                                    </tr>
+                                `).join("")}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <a href="#/cart" class="checkout-back">
+                        ← Return to Cart
+                    </a>
+                </section>
+
+                <!-- RIGHT: SHIPPING DETAILS -->
+                <section class="checkout-details">
+                    <h2>Shipping Details</h2>
+                    <p class="checkout-subtitle">
+                        Where should we deliver your order?
+                    </p>
+
+                    <form id="checkout-form">
+                        <label for="shipping-address">
+                            Complete Shipping Address
+                        </label>
+
+                        <textarea
+                            id="shipping-address"
+                            name="shipping_address"
+                            required
+                            placeholder="House/Unit No., Street, Barangay, City, Province, ZIP Code"
+                        ></textarea>
+
+                        <div class="checkout-total">
+                            <span>Order Total</span>
+                            <strong>${money(total)}</strong>
+                        </div>
+
+                        <button
+                            type="submit"
+                            id="place-order"
+                            class="btn"
+                        >
+                            Place Order
+                        </button>
+                    </form>
+                </section>
+
+            </div>
         `;
 
     } catch (error) {
@@ -433,6 +506,7 @@ async function loadCheckout() {
         container.innerHTML = "<p>Unable to load checkout.</p>";
     }
 }
+
 
 // Retrieve products from the database
 async function loadInventory() {
@@ -788,7 +862,7 @@ async function loadFaqs() {
 }
 
 async function loadProduct(id) {
-    const container = document.getElementById("product-container");
+  const container = document.getElementById("product-details");
 
     try {
         const response = await fetch(

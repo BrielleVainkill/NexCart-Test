@@ -397,6 +397,200 @@ button:disabled {
   .sell-hero, .steps, .footer-grid { grid-template-columns: 1fr; }
 }
 
+/**** PRODUCT VIEW CSS *****/
+
+.back-to-shop {
+    display: inline-block;
+    margin: 20px 0;
+    color: #555;
+    text-decoration: none;
+    font-weight: 600;
+    transition: color 0.2s ease;
+}
+
+.back-to-shop:hover {
+    color: #007bff;
+}
+
+/**** CHECKOUT CSS *****/
+
+/* CHECKOUT LAYOUT */
+.checkout-layout {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+    gap: 30px;
+    align-items: start;
+    margin: 25px 0;
+}
+
+/* CHECKOUT SECTIONS */
+.checkout-summary,
+.checkout-details {
+    background: #fff;
+    border: 1px solid #e5e5e5;
+    border-radius: 12px;
+    padding: 25px;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.04);
+}
+
+.checkout-summary h2,
+.checkout-details h2 {
+    margin-top: 0;
+    margin-bottom: 5px;
+}
+
+.checkout-subtitle {
+    color: #777;
+    font-size: 14px;
+    margin-bottom: 25px;
+}
+/* CHECKOUT PRODUCT */
+.checkout-product {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    min-width: 220px;
+}
+
+.checkout-product-image {
+    width: 65px;
+    height: 65px;
+    object-fit: contain;
+    border: 1px solid #eee;
+    border-radius: 8px;
+    background: #fff;
+    padding: 5px;
+    flex-shrink: 0;
+}
+
+.checkout-product-info {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.checkout-product-name {
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.checkout-product-quantity {
+    color: #777;
+    font-size: 12px;
+}
+
+/* ORDER TABLE */
+.checkout-table-container {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.checkout-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.checkout-table th,
+.checkout-table td {
+    padding: 15px 10px;
+    text-align: left;
+    border-bottom: 1px solid #eee;
+}
+
+.checkout-table th {
+    color: #666;
+    font-size: 13px;
+    background: #f8f8f8;
+}
+
+.checkout-table td {
+    font-size: 14px;
+}
+
+.checkout-table th:last-child,
+.checkout-table td:last-child {
+    text-align: right;
+    white-space: nowrap;
+}
+
+/* RETURN TO CART */
+.checkout-back {
+    display: inline-block;
+    margin-top: 20px;
+    color: #007bff;
+    text-decoration: none;
+    font-size: 14px;
+}
+
+.checkout-back:hover {
+    text-decoration: underline;
+}
+
+/* SHIPPING FORM */
+.checkout-details form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.checkout-details label {
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.checkout-details textarea {
+    width: 100%;
+    min-height: 130px;
+    resize: vertical;
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    font: inherit;
+    box-sizing: border-box;
+}
+
+.checkout-details textarea:focus {
+    outline: none;
+    border-color: #007bff;
+}
+
+/* ORDER TOTAL */
+.checkout-total {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid #eee;
+    padding-top: 20px;
+    margin-top: 15px;
+}
+
+.checkout-total strong {
+    font-size: 22px;
+}
+
+.checkout-details button {
+    width: 100%;
+    margin-top: 10px;
+}
+
+/* EMPTY CHECKOUT */
+.empty-checkout {
+    text-align: center;
+    padding: 50px 20px;
+}
+
+/* RESPONSIVE */
+@media (max-width: 768px) {
+    .checkout-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .checkout-summary,
+    .checkout-details {
+        padding: 18px;
+    }
+}
+
 /**** INVENTORY CSS*****/
 
 /* Inventory toolbar */
