@@ -80,18 +80,19 @@ function setActiveNav(page) {
   });
 }
 
+// function to display products in a neat container
 function productCard(p) {
   return `
     <article class="card">
-      <div class="thumb">${p.emoji}</div>
+      <div class="thumb"><img src="${p.image_path}" alt="${p.name}"></div>
       <div class="card-body">
         <span class="badge">${p.category}</span>
         <h3>${p.name}</h3>
-        <div class="meta">${p.specs} · ${p.grade} · ${p.warranty} warranty</div>
+        <div class="meta">${p.description} · ${p.product_condition} · ${p.warranty} warranty</div>
         <div class="price">${money(p.price)}</div>
         <div class="actions">
           <a class="btn-ghost" href="#/product/${p.id}" data-link>View</a>
-          ${p.qty
+          ${p.stock_qty
             ? `<button class="btn" data-add="${p.id}">Add to cart</button>`
             : `<button class="btn-ghost" disabled>Out of stock</button>`}
         </div>
@@ -103,21 +104,30 @@ function productCard(p) {
 function renderHome() {
   setActiveNav("home");
   return `
+    <!-- HERO SLIDER -->
+
     <section class="hero-slider">
       <div class="slide" id="hero-slide"></div>
       <div class="dots" id="hero-dots"></div>
     </section>
 
+    <!-- FEATURED PRODUCTS -->
+
     <div class="wrap">
-      <h2 class="section-title">Best Seller</h2>
-      <div class="grid">${store.getInventory().slice(0, 4).map(productCard).join("")}</div>
+      <h2 class="section-title">Best Sellers</h2>
+      <div class="grid" id="best-sellers-container"> </div>
       <h2 class="section-title">Gaming Laptops</h2>
-      <div class="grid">${store.getInventory().filter((p) => p.category === "Gaming Laptops").map(productCard).join("")}</div>
+      <div class="grid" id ="gaming-laptops-container"> </div>
+      
+    <!-- STATS -->
+
       <div class="stats">
         <div><strong>50+</strong>Quality Checks</div>
         <div><strong>3 year+</strong>Full Warranty</div>
       </div>
       
+    <!-- TESTIMONIES -->
+
       <h2 class="section-title">The New Standard for Refurbished Tech</h2>
       <div class="quotes">
         <div class="quote">“Sold my laptop easily. Pickup was smooth and payment was instant.”<br><br><b>Rahul Verma</b> · Cebu</div>
@@ -126,6 +136,8 @@ function renderHome() {
         <div class="quote">“Very professional and smooth process. Highly recommended!”<br><br><b>Neha Gupta</b> · Cebu</div>
       </div>
       
+      <!-- FAQs -->
+
       <h2 class="section-title">Frequently Asked Questions</h2>
       <div class="faq" id="faq-list">
           Loading FAQs...
@@ -271,6 +283,38 @@ function renderCart() {
       </div>
     </div>
   `;
+}
+
+async function loadProducts(divContainerId, type) {
+  const productContainer = document.getElementById(divContainerId);
+  
+  try {
+
+    let response = null;
+
+    if (type == "best sellers"){
+      //have the endpoint query database for products the first 4 products and return it
+      response = await fetch("./api/get_products.php?type=featured-best-sellers");
+    } else if (type == "gaming laptops"){
+      //have the endpoint query database for the first 4 products that are gaming laptops
+      response = await fetch("./api/get_products.php?type=featured-gaming-laptops");
+    } else if (type == "all") { // for rendershop
+      //query database for all products and return
+      response = await fetch("./api/get_products.php");
+    }
+    else { //error handing just in case
+        throw new Error("Products type undefined.");
+    }
+
+    result = await response.json();
+
+    //now populate the productcard containers
+    productContainer.innerHTML = result.products.map(productCard).join("");
+
+  } catch (error) {
+    console.error(error);
+    productContainer.textContent = "Unable to retrieve products.";
+  }
 }
 
 async function loadFaqs() {
@@ -428,8 +472,22 @@ async function startHero() {
       //this nested function displays the current slide and updates the navigation dots, because apparently that's legal now
       const updateSlide = () => {
         const s = slides[i];
-        slide.innerHTML = `<div><h2>${s.title}</h2><p>${s.description}</p><a class="cta" href="${s.href}" data-link>${s.call_to_action}</a></div>`;
-        dots.innerHTML = slides.map((_, idx) => `<button class="${idx === i ? "on" : ""}" data-slide="${idx}"></button>`).join("");
+
+        slide.style.backgroundImage = s.image_path
+        ? `url('${s.image_path}')`
+        : "none";
+
+        slide.innerHTML = `
+          <div class="hero-content"><h2>${s.title}</h2>
+            <p>${s.description}</p>
+              <a class="cta" href="${s.href}" data-link>
+                ${s.call_to_action}
+              </a>
+          </div>
+        `;
+        dots.innerHTML = slides.map((_, idx) =>
+          `<button class="${idx === i ? "on" : ""}" data-slide="${idx}"></button>`
+        ).join("");
       };
 
       updateSlide();
@@ -482,6 +540,8 @@ function route() {
     startHero();
     updateCartCount();
     loadFaqs();
+    loadProducts("best-sellers-container", "best sellers");
+    loadProducts("gaming-laptops-container", "gaming laptops");
   }
 }
 
