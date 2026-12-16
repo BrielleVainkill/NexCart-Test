@@ -6,7 +6,7 @@ try {
     require_once __DIR__ . "/../../app/config/database.php";
 
     $stmt = $pdo->query(
-        "SELECT title, description, call_to_action, href FROM slides ORDER BY id ASC"
+        "SELECT title, description, call_to_action, href, image_path FROM slides ORDER BY id ASC"
     );
 
     $slides = $stmt->fetchAll();

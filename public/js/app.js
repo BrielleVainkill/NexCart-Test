@@ -36,6 +36,52 @@ const store = {
 store.setUsers(nexcart_users) //sets premade user accounts listed in data.js
 store.setInventory(PRODUCTS) //sets nexcart inventory, defined in data.js in local storage
 
+async function updateAccountNavLabel() {
+
+    const accountLink = document.querySelector(
+        '[data-nav="account"]'
+    );
+
+    const adminLink = document.querySelector(
+        '[data-nav="admin"]'
+    );
+
+    // Hide admin link by default
+    if (adminLink) {
+        adminLink.hidden = true;
+    }
+
+    try {
+        const response = await fetch("./api/get_user.php");
+        const result = await response.json();
+
+        if (response.ok && result.success) {
+
+            // Update account navigation
+            if (accountLink) {
+                accountLink.textContent = "My Account";
+            }
+
+            // Show admin link only to administrators
+            if (adminLink) {
+                adminLink.hidden = result.user.role !== "admin";
+            }
+
+        }
+        else if (response.status === 401) {
+
+            // User is not logged in
+            if (accountLink) {
+                accountLink.textContent = "Login/Signup";
+            }
+
+        }
+
+    } catch (error) {
+        console.error("Unable to check login status:", error);
+    }
+}
+
 function money(n) {
   return "₱" + Number(n).toLocaleString("en-PH");
 }
@@ -48,24 +94,69 @@ function toast(msg) {
   setTimeout(() => el.remove(), 2200);
 }
 
-function updateCartCount() {
-  const count = store.getCart().reduce((sum, i) => sum + i.qty, 0);
-  document.querySelectorAll(".cart-count").forEach((n) => { n.textContent = count; });
+async function updateCartCount() {
+    try {
+        const response = await fetch("./api/cart.php");
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error("Failed to retrieve cart.");
+        }
+
+        const count = result.cart.reduce(
+            (sum, item) => sum + Number(item.quantity),
+            0
+        );
+
+        document.querySelectorAll(".cart-count").forEach((n) => {
+            n.textContent = count;
+        });
+
+    } catch (error) {
+        console.error(error);
+    }
 }
 
-function addToCart(id) {
-  const product = store.getInventory().find((p) => p.id === id);
-  if (!product || !product.qty) {
-    toast("This item is currently out of stock");
-    return;
-  }
-  const cart = store.getCart();
-  const existing = cart.find((i) => i.id === id);
-  if (existing) existing.qty += 1;
-  else cart.push({ id, qty: 1 });
-  store.setCart(cart);
-  toast(product.name + " added to cart");
+async function addToCart(id) {
+    try {
+        const response = await fetch("./api/cart.php", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                product_id: id,
+                quantity: 1
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            toast(result.message || "Unable to add product to cart.");
+            return;
+        }
+
+        // Retrieve product information for the toast
+        const cartResponse = await fetch("./api/cart.php");
+        const cartResult = await cartResponse.json();
+
+        const product = cartResult.cart.find(
+            p => Number(p.id) === Number(id)
+        );
+
+        if (product) {
+            toast(product.name + " added to cart");
+        }
+
+        updateCartCount();
+
+    } catch (error) {
+        console.error(error);
+        toast("Unable to add product to cart.");
+    }
 }
+
 
 function parseHash() {
   const raw = location.hash.replace(/^#/, "") || "/";
@@ -80,18 +171,19 @@ function setActiveNav(page) {
   });
 }
 
+// function to display products in a neat container
 function productCard(p) {
   return `
     <article class="card">
-      <div class="thumb">${p.emoji}</div>
+      <div class="thumb"><img src="${p.image_path}" alt="${p.name}"></div>
       <div class="card-body">
         <span class="badge">${p.category}</span>
         <h3>${p.name}</h3>
-        <div class="meta">${p.specs} · ${p.grade} · ${p.warranty} warranty</div>
+        <div class="meta">${p.description} · ${p.product_condition} · ${p.warranty} warranty</div>
         <div class="price">${money(p.price)}</div>
         <div class="actions">
           <a class="btn-ghost" href="#/product/${p.id}" data-link>View</a>
-          ${p.qty
+          ${p.stock_qty
             ? `<button class="btn" data-add="${p.id}">Add to cart</button>`
             : `<button class="btn-ghost" disabled>Out of stock</button>`}
         </div>
@@ -100,24 +192,35 @@ function productCard(p) {
   `;
 }
 
+/***** RENDER FUNCTIONS *****/
+
 function renderHome() {
   setActiveNav("home");
   return `
+    <!-- HERO SLIDER -->
+
     <section class="hero-slider">
       <div class="slide" id="hero-slide"></div>
       <div class="dots" id="hero-dots"></div>
     </section>
 
+    <!-- FEATURED PRODUCTS -->
+
     <div class="wrap">
-      <h2 class="section-title">Best Seller</h2>
-      <div class="grid">${store.getInventory().slice(0, 4).map(productCard).join("")}</div>
+      <h2 class="section-title">Best Sellers</h2>
+      <div class="grid" id="best-sellers-container"> </div>
       <h2 class="section-title">Gaming Laptops</h2>
-      <div class="grid">${store.getInventory().filter((p) => p.category === "Gaming Laptops").map(productCard).join("")}</div>
+      <div class="grid" id ="gaming-laptops-container"> </div>
+      
+    <!-- STATS -->
+
       <div class="stats">
         <div><strong>50+</strong>Quality Checks</div>
         <div><strong>3 year+</strong>Full Warranty</div>
       </div>
       
+    <!-- TESTIMONIES -->
+
       <h2 class="section-title">The New Standard for Refurbished Tech</h2>
       <div class="quotes">
         <div class="quote">“Sold my laptop easily. Pickup was smooth and payment was instant.”<br><br><b>Rahul Verma</b> · Cebu</div>
@@ -126,6 +229,8 @@ function renderHome() {
         <div class="quote">“Very professional and smooth process. Highly recommended!”<br><br><b>Neha Gupta</b> · Cebu</div>
       </div>
       
+      <!-- FAQs -->
+
       <h2 class="section-title">Frequently Asked Questions</h2>
       <div class="faq" id="faq-list">
           Loading FAQs...
@@ -133,60 +238,46 @@ function renderHome() {
   `;
 }
 
+//generate the html struct in which products will be shown
 function renderShop(params) {
   setActiveNav("shop");
-  const category = params.get("category") || "All";
-  const q = (params.get("q") || "").toLowerCase();
-  const sort = params.get("sort") || "menu";
-  let items = store.getInventory().filter((p) => { //originally PRODUCTS.filter, but changed for functionality demonstration purposes
-    const catOk = category === "All" || p.category === category;
-    const qOk = !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
-    return catOk && qOk;
-  });
-  if (sort === "price") items = [...items].sort((a, b) => a.price - b.price);
-  if (sort === "price-desc") items = [...items].sort((a, b) => b.price - a.price);
-  if (sort === "latest") items = [...items].reverse();
-  const cats = ["All", ...new Set(store.getInventory().map((p) => p.category))];
+
   return `
     <div class="wrap">
+
+      <!-- SHOP -->
+
       <h1>Shop</h1>
+
       <div class="shop-bar">
-        <div class="filters">
-          ${cats.map((c) => `<button data-filter="${c}" class="${c === category ? "on" : ""}">${c}</button>`).join("")}
-        </div>
+        <div class="filters" id="shop-filters"> </div>
+
         <select id="sort">
-          <option value="menu" ${sort === "menu" ? "selected" : ""}>Default sorting</option>
-          <option value="latest" ${sort === "latest" ? "selected" : ""}>Sort by latest</option>
-          <option value="price" ${sort === "price" ? "selected" : ""}>Sort by price: low to high</option>
-          <option value="price-desc" ${sort === "price-desc" ? "selected" : ""}>Sort by price: high to low</option>
+          <option value="menu">Default sorting</option>
+          <option value="latest">Sort by latest</option>
+          <option value="price">Sort by price: low to high</option>
+          <option value="price-desc">Sort by price: high to low</option>
         </select>
       </div>
-      ${q ? `<p>Showing results for “${q}”</p>` : ""}
-      <div class="grid">${items.map(productCard).join("") || '<p class="empty">No products found.</p>'}</div>
+      
+      <!-- ex. showing results for (insert category) -->
+      <p id="shop-query"> </p>
+    
+      <!-- DISPLAY PRODUCT CARDS -->
+
+      <div class="grid" id="shop-container"> </div>
     </div>
   `;
 }
 
-function renderProduct(id) {
+
+function renderProduct() {
   setActiveNav("shop");
-  const p = store.getInventory().find((x) => x.id === id);
-  if (!p) return `<div class="wrap"><p class="empty">Product not found.</p></div>`;
+
   return `
-    <div class="wrap sell-hero">
-      <div>
-        <div class="thumb" style="height:280px;border-radius:16px">${p.emoji}</div>
+      <div class="wrap sell-hero" id="product-container">
+          <p>Loading product...</p>
       </div>
-      <div>
-        <span class="badge">${p.category}</span>
-        <h1 style="text-align:left;font-size:36px">${p.name}</h1>
-        <p>${p.specs}</p>
-        <p>Grade: ${p.grade} · Warranty: ${p.warranty}</p>
-        <p class="price" style="font-size:28px">${money(p.price)}</p>
-        ${p.qty
-          ? `<button class="btn" data-add="${p.id}">Add to cart</button>`
-          : `<button class="btn-ghost" disabled>Out of stock</button>`}
-      </div>
-    </div>
   `;
 }
 
@@ -232,45 +323,378 @@ function renderSell() {
 }
 
 function renderCart() {
-  setActiveNav("cart");
-  const cart = store.getCart();
-  if (!cart.length) {
-    return `<div class="wrap"><h1>Cart</h1><p class="empty">Your cart is empty. <a href="#/shop" data-link>Continue shopping</a></p></div>`;
-  }
-  const rows = cart.map((item) => { 
-    const p = store.getInventory().find((x) => x.id === item.id);
+    setActiveNav("cart");
+
     return `
-      <tr>
-        <td>${p.name}</td>
-        <td>${money(p.price)}</td>
-        <td>
-          <div class="qty">
-            <button data-qty="${p.id}" data-delta="-1" ${item.qty <= 1 ? "disabled" : ""}>−</button>
-            <span>${item.qty}</span>
-            <button data-qty="${p.id}" data-delta="1" ${!p || item.qty >= p.qty ? "disabled" : ""}>+</button>
-          </div>
-        </td>
-        <td>${money(p.price * item.qty)}</td>
-        <td><button class="btn-ghost" data-remove="${p.id}">Remove</button></td>
-      </tr>`;
-  }).join("");
-  const total = cart.reduce((sum, item) => {
-    const p = store.getInventory().find((x) => x.id === item.id);
-    return sum + p.price * item.qty;
-  }, 0);
-  return `
-    <div class="wrap">
-      <h1>Cart</h1>
-      <table class="cart-table">
-        <thead><tr><th>Product</th><th>Price</th><th>Qty</th><th>Subtotal</th><th></th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-      <div class="totals">
-        <p><b>Total: ${money(total)}</b></p>
-        <button class="btn" id="checkout">Checkout</button>
-      </div>
-    </div>
-  `;
+        <div class="wrap" id="cart-container">
+            <h1>Cart</h1>
+            <p>Loading cart...</p>
+        </div>
+    `;
+}
+
+async function updateCartQuantity(productId, quantity) {
+    try {
+        const response = await fetch("./api/cart.php", {
+            method: "PATCH",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                product_id: productId,
+                quantity: quantity
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            toast(result.message || "Unable to update cart.");
+            return;
+        }
+
+        await updateCartCount();
+        route();
+
+    } catch (error) {
+        console.error(error);
+        toast("Unable to update cart.");
+    }
+}
+
+/**** LOAD FUNCTIONS*****/
+
+async function loadCheckout() {
+    const container = document.getElementById("checkout-container");
+
+    console.log("Checkout container:", container);
+
+    try {
+        const response = await fetch("./api/cart.php");
+        const result = await response.json();
+
+        console.log("Cart response:", result);
+
+        if (!response.ok || !result.success) {
+            throw new Error("Unable to retrieve cart.");
+        }
+
+        const cart = result.cart;
+
+        if (cart.length === 0) {
+            container.innerHTML = `
+                <p>Your cart is empty.</p>
+                <a href="#/shop" class="btn">Continue shopping</a>
+            `;
+            return;
+        }
+
+        const total = cart.reduce(
+            (sum, item) => sum + Number(item.price) * Number(item.quantity),
+            0
+        );
+
+        container.innerHTML = `
+            <h2>Order Summary</h2>
+
+            ${cart.map(item => `
+                <div class="checkout-item">
+                    <span>${item.name} × ${item.quantity}</span>
+                    <span>${money(item.price * item.quantity)}</span>
+                </div>
+            `).join("")}
+
+            <h3>Total: ${money(total)}</h3>
+
+            <form id="checkout-form">
+                <label for="shipping-address">Shipping Address</label>
+                <textarea
+                    id="shipping-address"
+                    name="shipping_address"
+                    required
+                    placeholder="Enter your complete shipping address"
+                ></textarea>
+
+                <button type="submit" id="place-order" class="btn">
+                    Place Order
+                </button>
+            </form>
+        `;
+
+    } catch (error) {
+        console.error(error);
+        container.innerHTML = "<p>Unable to load checkout.</p>";
+    }
+}
+async function loadAccount() {
+  const container = document.getElementById("account-container");
+
+  try {
+      const response = await fetch("./api/get_user.php");
+      const result = await response.json();
+
+      // User is not logged in
+      if (response.status === 401) {
+          container.innerHTML = renderAuthForm();
+          return;
+      }
+
+      if (!response.ok || !result.success) {
+          throw new Error(result.message || "Unable to retrieve account.");
+      }
+
+      const user = result.user;
+
+      const fullname = [
+          user.firstname,
+          user.middlename,
+          user.lastname
+      ].filter(Boolean).join(" ");
+
+      // Display account information
+      container.innerHTML = `
+          <h1 id="account-heading"></h1>
+          <p>Signed in as <b id="account-name"></b></p>
+          <p id="account-email"></p>
+          <p id="account-phone"></p>
+          <p id="account-role"></p>
+
+          <button class="btn" id="logout">
+              Log out
+          </button>
+      `;
+
+      // Populate the account details safely
+      document.getElementById("account-heading").textContent =
+          user.role === "admin" ? "My Admin Account" : "My Account";
+
+      document.getElementById("account-name").textContent = fullname;
+      document.getElementById("account-email").textContent = user.email;
+      document.getElementById("account-phone").textContent =
+          "Phone: " + (user.phone || "Not provided");
+
+      document.getElementById("account-role").textContent =
+          "Account type: " + user.role;
+
+  } catch (error) {
+      console.error(error);
+      container.textContent = "Unable to retrieve account information.";
+  }
+}
+
+async function loadCart() {
+    const container = document.getElementById("cart-container");
+
+    try {
+        const response = await fetch("./api/cart.php");
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error("Failed to retrieve cart.");
+        }
+
+        const cart = result.cart;
+
+        // Check if cart is empty
+        if (!cart.length) {
+            container.innerHTML = `
+                <h1>Cart</h1>
+                <p class="empty">
+                    Your cart is empty.
+                    <a href="#/shop" data-link>Continue shopping</a>
+                </p>
+            `;
+            return;
+        }
+
+        // Generate cart table rows
+        const rows = cart.map((item) => {
+            return `
+                <tr>
+                    <td>${item.name}</td>
+                    <td>${money(item.price)}</td>
+                    <td>
+                        <div class="qty">
+                            <button
+                                data-qty="${item.id}"
+                                data-delta="-1"
+                                ${item.quantity <= 1 ? "disabled" : ""}
+                            >−</button>
+
+                            <span>${item.quantity}</span>
+
+                            <button
+                                data-qty="${item.id}"
+                                data-delta="1"
+                                ${item.quantity >= item.stock_qty ? "disabled" : ""}
+                            >+</button>
+                        </div>
+                    </td>
+                    <td>${money(item.price * item.quantity)}</td>
+                    <td>
+                        <button class="btn-ghost" data-remove="${item.id}">
+                            Remove
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }).join("");
+
+        // Calculate total
+        const total = cart.reduce((sum, item) => {
+            return sum + Number(item.price) * Number(item.quantity);
+        }, 0);
+
+        // Display cart
+        container.innerHTML = `
+            <h1>Cart</h1>
+
+            <table class="cart-table">
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Price</th>
+                        <th>Qty</th>
+                        <th>Subtotal</th>
+                        <th></th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    ${rows}
+                </tbody>
+            </table>
+
+            <div class="totals">
+                <p><b>Total: ${money(total)}</b></p>
+                <a href="#/checkout" class="btn">Proceed to Checkout</a>
+            </div>
+        `;
+
+    } catch (error) {
+        console.error(error);
+        container.textContent = "Unable to retrieve your cart.";
+    }
+}
+
+async function loadShop(params) {
+  const productContainer = document.getElementById("shop-container");
+  const filterContainer = document.getElementById("shop-filters");
+  const sortSelect = document.getElementById("sort");
+  const queryDisplay = document.getElementById("shop-query");
+
+  try {
+    const response = await fetch("./api/get_products.php");
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error("Unable to retrieve products.");
+    }
+
+    // Keep the retrieved products in memory
+    const products = result.products;
+
+    // Get initial filter settings from the URL
+    let category = params.get("category") || "All";
+    const q = (params.get("q") || "").toLowerCase();
+    let sort = params.get("sort") || "menu";
+
+    // Generate category buttons from retrieved products
+    const cats = ["All", ...new Set(products.map(p => p.category))];
+
+    filterContainer.innerHTML = cats.map(c => `
+      <button
+        data-filter="${c}"
+        class="${c === category ? "on" : ""}">
+        ${c}
+      </button>
+    `).join("");
+
+    sortSelect.value = sort;
+
+    queryDisplay.textContent = q ? `Showing results for "${q}"` : "";
+
+    // Apply filters and sorting
+    function updateProducts() {
+      let items = products.filter(p => {
+        const catOk = category === "All" || p.category === category;
+
+        const qOk = !q ||
+          p.name.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q);
+
+        return catOk && qOk;
+      });
+
+      if (sort === "price") {
+        items.sort((a, b) => Number(a.price) - Number(b.price));
+      }
+
+      if (sort === "price-desc") {
+        items.sort((a, b) => Number(b.price) - Number(a.price));
+      }
+
+      if (sort === "latest") {
+        items.reverse();
+      }
+
+      productContainer.innerHTML = items.map(productCard).join("");
+    }
+
+    // Initial product display
+    updateProducts();
+
+    // Category button events
+    filterContainer.addEventListener("click", e => {
+      const button = e.target.closest("[data-filter]");
+      if (!button) return;
+
+      category = button.dataset.filter;
+
+      filterContainer.querySelectorAll("[data-filter]").forEach(btn => {
+        btn.classList.toggle("on", btn.dataset.filter === category);
+      });
+
+      updateProducts();
+    });
+
+    // Sorting dropdown event
+    sortSelect.addEventListener("change", () => {
+      sort = sortSelect.value;
+      updateProducts();
+    });
+
+  } catch (error) {
+    console.error(error);
+    productContainer.textContent = "Unable to retrieve products.";
+  }
+}
+async function loadFeaturedProducts(divContainerId, type) {
+  const productContainer = document.getElementById(divContainerId);
+  
+  try {
+
+    let response = null;
+
+    if (type == "best sellers"){
+      //have the endpoint query database for products the first 4 products and return it
+      response = await fetch("./api/get_products.php?type=featured-best-sellers");
+    } else if (type == "gaming laptops"){
+      //have the endpoint query database for the first 4 products that are gaming laptops
+      response = await fetch("./api/get_products.php?type=featured-gaming-laptops");
+    } else { //error handing just in case
+        throw new Error("Products type undefined.");
+    }
+
+    const result = await response.json();
+
+    //now populate the productcard containers
+    productContainer.innerHTML = result.products.map(productCard).join("");
+
+  } catch (error) {
+    console.error(error);
+    productContainer.textContent = "Unable to retrieve products.";
+  }
 }
 
 async function loadFaqs() {
@@ -300,6 +724,72 @@ async function loadFaqs() {
         console.error(error);
         faqContainer.textContent = "Unable to load FAQs.";
     }
+}
+
+async function loadProduct(id) {
+    const container = document.getElementById("product-container");
+
+    try {
+        const response = await fetch(
+            `./api/get_products.php?id=${encodeURIComponent(id)}`
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error(result.message || "Failed to retrieve product.");
+        }
+
+        const p = result.products[0];
+
+        if (!p) {
+            container.innerHTML = `
+                <p class="empty">Product not found.</p>
+            `;
+            return;
+        }
+
+        container.innerHTML = `
+            <div>
+                <div class="thumb" style="height:280px;border-radius:16px">
+                    <img src="${p.image_path}" alt="${p.name}">
+                </div>
+            </div>
+
+            <div>
+                <span class="badge">${p.category}</span>
+                <h1 style="text-align:left;font-size:36px">${p.name}</h1>
+                <p>${p.description}</p>
+                <p>Grade: ${p.product_condition} · Warranty: ${p.warranty}</p>
+                <p class="price" style="font-size:28px">${money(p.price)}</p>
+
+                ${p.stock_qty > 0
+                    ? `<button class="btn" data-add="${p.id}">Add to cart</button>`
+                    : `<button class="btn-ghost" disabled>Out of stock</button>`
+                }
+            </div>
+        `;
+
+    } catch (error) {
+        console.error(error);
+        container.textContent = "Unable to retrieve product.";
+    }
+}
+
+/* RENDER VIEWS */
+
+function renderCheckout() {
+    setActiveNav("cart");
+
+    return `
+        <div class="wrap">
+            <h1>Checkout</h1>
+
+            <div id="checkout-container">
+                <p>Loading order summary...</p>
+            </div>
+        </div>
+    `;
 }
 
 function renderInventory() {
@@ -346,59 +836,60 @@ function renderInventory() {
  */
 }
 
-function renderAccount() {
-  setActiveNav("account");
-  const user = store.getUser();
-  if (user) {
-    if (user && user.role == "admin") {
-       return `
-        <div class="wrap">
-          <div class="auth-card">
-            <h1>My Admin Account</h1>
-            <p>Signed in as <b>${user.name}</b></p>
-            <p>${user.email}</p>
-            <button class="btn" id="logout">Log out</button>
-       
-          </div>
-        </div>
-      `;       
-    }
-    else if (user && user.role == "user") {
-       return `
-        <div class="wrap">
-          <div class="auth-card">
-            <h2>My User Account</h2>
-            <p>Signed in as <b>${user.name}</b></p>
-            <p>${user.email}</p>
-            <p>My orders: ${user.orders}</b></p>
-            <button class="btn" id="logout">Log out</button>
-          </div>
-        </div>
-      `;       
-    }    
 
-  }
-  return `
-    <div class="wrap">
-      <div class="auth-card">
+function renderAuthForm() {
+    return `
         <div class="tabs">
-          <button class="btn" id="tab-login">Login</button>
-          <button class="btn-ghost" id="tab-register">Register</button>
+            <button class="btn" id="tab-login">Login</button>
+            <button class="btn-ghost" id="tab-register">Register</button>
         </div>
+
         <form class="form" id="auth-form">
-          <input type="hidden" name="mode" value="login" />
-          <label>Name</label>
-          <input name="name" placeholder="Your name" />
-          <label>Email</label>
-          <input name="email" type="email" required placeholder="you@email.com" />
-          <label>Password</label>
-          <input name="password" type="password" required minlength="4" />
-          <button class="btn" type="submit">Continue</button>
+
+            <input type="hidden" name="mode" value="login" />
+
+            <div id="register-fields" hidden>
+
+                <label>First Name</label>
+                <input name="firstname" type="text" maxlength="50" />
+
+                <label>Middle Name (Optional)</label>
+                <input name="middlename" type="text" maxlength="50" />
+
+                <label>Last Name</label>
+                <input name="lastname" type="text" maxlength="50" />
+
+                <label>Phone</label>
+                <input name="phone" type="tel" maxlength="20" />
+
+            </div>
+
+            <label>Email</label>
+            <input name="email" type="email" required maxlength="254" />
+
+            <label>Password</label>
+            <input name="password" type="password" required minlength="8" />
+
+            <button class="btn" type="submit" id="auth-submit">
+                Login
+            </button>
+
         </form>
-      </div>
-    </div>
-  `;
+    `;
 }
+
+function renderAccount() {
+    setActiveNav("account");
+
+    return `
+        <div class="wrap">
+            <div class="auth-card" id="account-container">
+                <p>Checking account...</p>
+            </div>
+        </div>
+    `;
+}
+
 
 async function startHero() {
   const slide = document.getElementById("hero-slide");
@@ -428,8 +919,22 @@ async function startHero() {
       //this nested function displays the current slide and updates the navigation dots, because apparently that's legal now
       const updateSlide = () => {
         const s = slides[i];
-        slide.innerHTML = `<div><h2>${s.title}</h2><p>${s.description}</p><a class="cta" href="${s.href}" data-link>${s.call_to_action}</a></div>`;
-        dots.innerHTML = slides.map((_, idx) => `<button class="${idx === i ? "on" : ""}" data-slide="${idx}"></button>`).join("");
+
+        slide.style.backgroundImage = s.image_path
+        ? `url('${s.image_path}')`
+        : "none";
+
+        slide.innerHTML = `
+          <div class="hero-content"><h2>${s.title}</h2>
+            <p>${s.description}</p>
+              <a class="cta" href="${s.href}" data-link>
+                ${s.call_to_action}
+              </a>
+          </div>
+        `;
+        dots.innerHTML = slides.map((_, idx) =>
+          `<button class="${idx === i ? "on" : ""}" data-slide="${idx}"></button>`
+        ).join("");
       };
 
       updateSlide();
@@ -453,15 +958,33 @@ async function startHero() {
   }
 }
 
+/*****ROUTE*****/
 
 function route() {
   const { path, params } = parseHash();
   const app = document.getElementById("app");
-  if (path.startsWith("/product/")) app.innerHTML = renderProduct(path.split("/")[2]);
-  else if (path === "/shop") app.innerHTML = renderShop(params);
+  if (path.startsWith("/product/")){
+    const id = path.split("/")[2];
+    app.innerHTML = renderProduct();
+    loadProduct(id);
+  }
+  else if (path === "/shop"){
+    app.innerHTML = renderShop(params);
+    loadShop(params);
+  }
   else if (path === "/sell") app.innerHTML = renderSell();
-  else if (path === "/cart") app.innerHTML = renderCart();
-  else if (path === "/account") app.innerHTML = renderAccount();
+  else if (path === "/cart") {
+    app.innerHTML = renderCart();
+    loadCart();
+  }
+  else if (path === "/account"){
+    app.innerHTML = renderAccount()
+    loadAccount();
+  }
+  else if (path === "/checkout") {
+    app.innerHTML = renderCheckout();
+    loadCheckout();
+  }
   else if (path === "/inventory") {
     const user = store.getUser();
     if (user && user.role === "admin") {
@@ -480,79 +1003,92 @@ function route() {
 
   if (path === "/" || path === "") {
     startHero();
-    updateCartCount();
     loadFaqs();
+    loadFeaturedProducts("best-sellers-container", "best sellers");
+    loadFeaturedProducts("gaming-laptops-container", "gaming laptops");
   }
+  updateAccountNavLabel();
+  updateCartCount();
 }
 
-document.addEventListener("click", (e) => {
-  const add = e.target.closest("[data-add]");
-  if (add) {
-    productId = add.dataset.add; // declares variable to store the html element's respective product id
-    inventoryItem = store.getInventory().find((i) => i.id === productId); // retrieve the product from store inventory that MATCHES the current product's ID
-    productInventoryQty = Number(inventoryItem.qty); // take qty value of the corresponding item in inventory
+/*****EVENT LISTENERS*****/
 
-    if (productInventoryQty <= 0) { //check if inventory stock > 0 AKA is there anything to add?
-      toast("Product is unavailable");
+document.addEventListener("click", async (e) => {
+
+  // ADD TO CART
+
+  const add = e.target.closest("[data-add]");
+
+  if (add) {
+      const productId = add.dataset.add;
+      await addToCart(productId);
       return;
-    }
-    else { //if stock is available...
-      cartProduct = store.getCart().find((i) => i.id === productId) //check cart if the corresponding product has already been added.
-      if (cartProduct) { //if product found in cart,
-        newQty = productInventoryQty - Number(cartProduct.qty); //declare new variable and find the result of subtracting current cart quantity from available stock.
-        if (newQty <= 0) { // if the result exceeds the current stock in inventory, return an error.
-          toast("Cannot exceed current stock.");
-          return; 
-        }
-        else { //otherwise, if it doesn't exceed current stock...
-          addToCart(add.dataset.add); //add to cart.
-        }
-      }
-      else {  //otherwise, if not in cart yet (and stock is available)...
-        addToCart(add.dataset.add); //add to cart.
-      }
-    }
   }
 
-  const filter = e.target.closest("[data-filter]");
-  if (filter) location.hash = `#/shop?category=${encodeURIComponent(filter.dataset.filter)}`;
+  //SHOP FILTER
 
+  const filter = e.target.closest("[data-filter]");
+  if (filter){
+    location.hash = `#/shop?category=${encodeURIComponent(filter.dataset.filter)}`;
+    return;
+  }
+
+  // CART QUANTITY
   const qty = e.target.closest("[data-qty]");
 
-  if (qty) { //if element with CSS selector [data-qty] is there
-    const productId = qty.dataset.qty; //declare product Id variable and store product Id there (data-qty stores product id)
-    const delta = Number(qty.dataset.delta); // declare delta variable and stores delta from same element
+  if (qty) {
+    const productId = qty.dataset.qty;
+    const delta = Number(qty.dataset.delta);
 
-    const cart = store.getCart(); //retrieves cart 
-    const inventory = store.getInventory(); //retrieves inventory
+    const cartResponse = await fetch("./api/cart.php");
+    const cartResult = await cartResponse.json();
 
-    const item = cart.find(x => x.id === productId); //retrieves the corresponding element (item) from the cart
-    const product = inventory.find(x => x.id === productId); //retrieves corresponding item in inventory
-
-    if (!item || !product) return; //if item does not exist in cart or inventory do nothing (error handling)
-
-    const newQty = item.qty + delta;  //declare newqty variable, assign to it the sum of the quantity of the respective item in the cart and the difference
-
-    if (delta < 0 && newQty < 1) { //if delta is NEGATIVE (AKA using the - button to subtract units) AND the resulting quantity is lesser than 1, do nothing (error handling)
-      return;
+    if (!cartResponse.ok || !cartResult.success) {
+        toast("Unable to retrieve cart.");
+        return;
     }
 
-    if (delta > 0 && newQty > product.qty) { //if delta is POSITIVE (AKA using the + button to add more units) AND the resulting quantity exceeds the current stock, do nothing and return a toast error message
-      toast("Not enough stock available");
-      return;
-    }
+    const item = cartResult.cart.find(
+        x => Number(x.id) === Number(productId)
+    );
 
-    item.qty = newQty; // assign value of new qty to cart item's qty. This change is saved in the cart array itself as find() retrieves the element itself and not a copy
+    if (!item) return;
 
-    store.setCart(cart); // save changes of temporary cart to main cart
-    route(); //"refresh" page to reflect changes
+    const newQty = Number(item.quantity) + delta;
+
+    if (newQty < 1) return;
+
+    await updateCartQuantity(productId, newQty);
   }
 
   const remove = e.target.closest("[data-remove]");
-  if (remove) {
-    store.setCart(store.getCart().filter((i) => i.id !== remove.dataset.remove)); //retrieves cart, looks for the corresponding item, removes it and sets cart)
-    route();
-  }
+    if (remove) {
+        try {
+            const response = await fetch("./api/cart.php", {
+                method: "DELETE",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    product_id: remove.dataset.remove
+                })
+            });
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                toast(result.message || "Unable to remove product.");
+                return;
+            }
+
+            await updateCartCount();
+            route();
+
+        } catch (error) {
+            console.error(error);
+            toast("Unable to remove product.");
+        }
+    }
 
   if (e.target.id === "checkout") {
     const user = store.getUser(); //retrieves the current user
@@ -587,23 +1123,145 @@ document.addEventListener("click", (e) => {
     location.hash = "#/"; //return to homepage
   }
 
-  if (e.target.id === "logout") {
-    store.setUser(null);
-    toast("Logged out");
-    route();
-  }
-
-  if (e.target.id === "tab-login" || e.target.id === "tab-register") {
-    const form = document.getElementById("auth-form");
-    const login = e.target.id === "tab-login";
-    form.mode.value = login ? "login" : "register";
-    document.getElementById("tab-login").className = login ? "btn" : "btn-ghost";
-    document.getElementById("tab-register").className = login ? "btn-ghost" : "btn";
-  }
-
   if (e.target.id === "menu-toggle") {
     document.querySelector(".main-nav").classList.toggle("open");
   }
+});
+
+/***** HANDLES LOGOUT BTN CLICK *****/
+
+document.addEventListener("click", async (e) => {
+
+    const logoutButton = e.target.closest("#logout");
+
+    if (!logoutButton) return;
+
+    try {
+        const response = await fetch("./api/logout.php", {
+            method: "POST"
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            toast(result.message || "Unable to log out.");
+            return;
+        }
+
+        toast("You have been logged out.");
+
+        await updateAccountNavLabel();
+        // Reload the account page
+        route();
+
+    } catch (error) {
+        console.error(error);
+        toast("Unable to connect to the server.");
+    }
+
+});
+
+/***** HANDLES SWITCHING BETWEEN LOGIN AND REGISTER TABS *****/
+
+document.addEventListener("click", (e) => {
+
+    const loginTab = e.target.closest("#tab-login");
+    const registerTab = e.target.closest("#tab-register");
+
+    if (!loginTab && !registerTab) return;
+
+    const form = document.getElementById("auth-form");
+    const mode = form.querySelector('[name="mode"]');
+    const registerFields = document.getElementById("register-fields");
+    const submitButton = document.getElementById("auth-submit");
+
+    const loginButton = document.getElementById("tab-login");
+    const registerButton = document.getElementById("tab-register");
+
+    if (loginTab) {
+        mode.value = "login";
+        registerFields.hidden = true;
+        submitButton.textContent = "Login";
+
+        loginButton.className = "btn";
+        registerButton.className = "btn-ghost";
+    }
+
+    if (registerTab) {
+        mode.value = "register";
+        registerFields.hidden = false;
+        submitButton.textContent = "Create Account";
+
+        loginButton.className = "btn-ghost";
+        registerButton.className = "btn";
+    }
+
+});
+
+/***** LOGIN/REGISTRATION SUBMISSION HANDLER *****/
+
+document.addEventListener("submit", async (e) => {
+
+    if (e.target.id === "auth-form") {
+        e.preventDefault();
+
+        const data = new FormData(e.target);
+        const mode = data.get("mode");
+
+        // Prepare the data to send
+        let payload;
+
+        if (mode === "register") {
+            payload = {
+                firstname: data.get("firstname"),
+                middlename: data.get("middlename"),
+                lastname: data.get("lastname"),
+                email: data.get("email"),
+                phone: data.get("phone"),
+                password: data.get("password")
+            };
+        } else {
+            payload = {
+                email: data.get("email"),
+                password: data.get("password")
+            };
+        }
+
+        // Choose the PHP endpoint
+        const endpoint = mode === "register"
+            ? "./api/signup.php"
+            : "./api/login.php";
+
+        try {
+            const response = await fetch(endpoint, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(payload)
+            });
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                toast(result.message || "Authentication failed.");
+                return;
+            }
+
+            toast(result.message);
+
+            // Login successful
+            if (mode === "login") {
+                await updateAccountNavLabel();
+                route();
+            }
+
+        } catch (error) {
+            console.error(error);
+            toast("Unable to connect to the server.");
+        }
+    }
+
 });
 
 document.addEventListener("change", (e) => {
@@ -615,6 +1273,7 @@ document.addEventListener("change", (e) => {
     void category;
   }
 });
+
 
 document.addEventListener("submit", (e) => {
   if (e.target.id === "search-form") {
@@ -639,51 +1298,117 @@ document.addEventListener("submit", (e) => {
         Free pickup in Cebu · Instant cash after verification
       </div>`;
   }
-  if (e.target.id === "auth-form") {
-    e.preventDefault();
-    const data = new FormData(e.target);
-    const email = String(data.get("email")).toLowerCase();
-    const password = String(data.get("password"));
-    const name = String(data.get("name") || "Nexcart user");
-    const users = store.getUsers();
-    if (data.get("mode") === "register") {
-      if (users.some((u) => u.email === email)) {
-        toast("Account already exists");
-        return;
-      }
-      const user = { name, email, password, role, orders: 0 };
-      users.push(user);
-      store.setUsers(users);
-      store.setUser({ name, email, role:"user", orders: 0 });
-      toast("Account created");
-      route();
-      return;
-    }
-    const found = users.find((u) => u.email === email && u.password === password);
-    if (!found) {
-      toast("Invalid email or password");
-      return;
-    }
-    store.setUser({ name: found.name, email: found.email, role: found.role, orders: found.orders || 0 });
-    toast("Welcome back");
-    route();
-  }
+
 });
 
-document.getElementById("search-input").addEventListener("input", (e) => {
-  const q = e.target.value.trim().toLowerCase();
-  const box = document.getElementById("search-dropdown");
-  if (!q) { box.hidden = true; return; }
-  const hits = store.getInventory().filter((p) => p.name.toLowerCase().includes(q)).slice(0, 5);
-  box.hidden = !hits.length;
-  box.innerHTML = hits.map((p) => `<div class="search-item" data-goto="${p.id}"><span>${p.name}</span><span>${money(p.price)}</span></div>`).join("");
+/***** PLACE ORDER SUBMISSION HANDLER *****/
+document.addEventListener("submit", async (e) => {
+
+    if (e.target.id !== "checkout-form") return;
+
+    e.preventDefault();
+
+    const form = e.target;
+    const shippingAddress = form.shipping_address.value.trim();
+
+    if (!shippingAddress) {
+        toast("Please enter your shipping address.");
+        return;
+    }
+
+    const button = form.querySelector("#place-order");
+
+    if (!button) {
+        console.error("Place Order button was not found.");
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = "Processing...";
+
+    try {
+        const response = await fetch("./api/checkout.php", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                shipping_address: shippingAddress
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            toast(result.message || "Unable to place order.");
+            return;
+        }
+
+        toast(result.message);
+
+        console.log("Order ID:", result.order_id);
+        console.log("Total:", result.total_price);
+
+        location.hash = "#/";
+
+        await updateCartCount();
+
+    } catch (error) {
+        console.error(error);
+        toast("Unable to connect to the server.");
+
+    } finally {
+        button.disabled = false;
+        button.textContent = "Place Order";
+    }
+
+});
+
+/***** SEARCH INPUT HANDLDER *****/
+document.getElementById("search-input").addEventListener("input", async (e) => {
+    const q = e.target.value.trim();
+    const box = document.getElementById("search-dropdown");
+
+    if (!q) {
+        box.hidden = true;
+        return;
+    }
+
+    try {
+        const response = await fetch(
+            `./api/get_products.php?q=${encodeURIComponent(q)}`
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error("Failed to search products.");
+        }
+
+        const hits = result.products;
+
+        box.hidden = !hits.length;
+
+        box.innerHTML = hits.map(p => `
+            <div class="search-item" data-goto="${p.id}">
+                <span>${p.name}</span>
+                <span>${money(p.price)}</span>
+            </div>
+        `).join("");
+
+    } catch (error) {
+        console.error(error);
+        box.hidden = true;
+    }
 });
 
 document.getElementById("search-dropdown").addEventListener("click", (e) => {
-  const item = e.target.closest("[data-goto]");
-  if (!item) return;
-  document.getElementById("search-dropdown").hidden = true;
-  location.hash = `#/product/${item.dataset.goto}`;
+    const item = e.target.closest("[data-goto]");
+
+    if (!item) return;
+
+    document.getElementById("search-dropdown").hidden = true;
+    location.hash = `#/product/${item.dataset.goto}`;
 });
 
 window.addEventListener("hashchange", route);

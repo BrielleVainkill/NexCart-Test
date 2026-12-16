@@ -31,6 +31,7 @@
         <a href="#/shop" data-link data-nav="shop">Shop</a>
         <a href="#/sell" data-link data-nav="sell">Sell laptop</a>
         <a href="#/cart" data-link data-nav="cart">Cart <span class="cart-count" id="cart-count">0</span></a>
+        <a href="#/admin" data-link data-nav="admin" hidden> Admin Dashboard</a>
         <a href="#/account" data-link data-nav="account">My account</a>
       </nav>
       <button class="menu-toggle" id="menu-toggle" aria-label="Open menu">☰</button>
